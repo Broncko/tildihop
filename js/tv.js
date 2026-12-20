@@ -12,6 +12,7 @@ import { createMusicPlayer } from './audio/music.js';
 const overlay = document.getElementById('overlay'); // Kopplung (QR)
 const qrCanvas = document.getElementById('qr');
 const roomEl = document.getElementById('room-code');
+const menuRoomEl = document.getElementById('menu-room'); // Raum-Code auch in der Spielauswahl
 const urlEl = document.getElementById('room-url');
 const statusEl = document.getElementById('status');
 const loadingEl = document.getElementById('loading');
@@ -176,6 +177,7 @@ function setStatus(text) {
 function showPairing(room) {
   const url = new URL(`play.html?room=${room}`, location.href).toString();
   roomEl.textContent = room;
+  menuRoomEl.textContent = room;
   urlEl.textContent = url;
   QRCode.toCanvas(qrCanvas, url, { width: 320, margin: 1 }, (err) => {
     if (err) console.error(err);

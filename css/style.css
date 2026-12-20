@@ -63,6 +63,8 @@ button.secondary { background: #dde6ee; }
 .pair-box .status { font-weight: 600; }
 
 .menu-box { min-width: min(720px, 90vw); }
+.menu-room { margin: 0; font-size: 22px; color: #567; }
+.menu-room strong { color: #123; letter-spacing: 0.15em; }
 .menu-error { color: #c0392b; font-weight: 600; font-size: 22px; margin: 0; }
 .game-list { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 14px; }
 .game-card {
