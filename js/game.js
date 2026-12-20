@@ -1,10 +1,12 @@
 // Spiellogik + Rendering des Auto-Runners (ohne Netzwerk).
 import { GAME } from './config.js';
+import { getCharacter, drawCharacter } from './characters/index.js';
 import { playerBox, collides, groundObstacle, overheadObstacle } from './collision.js';
 
 const STEP_MS = 1000 / 60;
 
-export function createGame(canvas) {
+export function createGame(canvas, { character: characterId } = {}) {
+  const character = getCharacter(characterId);
   const ctx = canvas.getContext('2d');
   const W = GAME.width;
   const H = GAME.height;
@@ -21,6 +23,7 @@ export function createGame(canvas) {
   let flashFrames = 0;   // roter Flash bei Kollision
   let remoteFrames = 0;  // Anzeige „Sprung vom Handy“
   let groundOffset = 0;
+  let animFrame = 0;     // Animationszähler der Figur (60/s)
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -105,6 +108,7 @@ export function createGame(canvas) {
       flashFrames = 20;
     }
 
+    animFrame++;
     groundOffset = (groundOffset + GAME.speed) % 40;
     if (flashFrames > 0) flashFrames--;
     if (remoteFrames > 0) remoteFrames--;
@@ -146,19 +150,11 @@ export function createGame(canvas) {
       ctx.fillRect(o.x, o.y, o.w, 8);
     }
 
-    // Spieler (geduckt: gestaucht, gleiche Breite)
-    const p = playerBox(player, isDucking());
-    ctx.fillStyle = '#ffb300';
-    roundRect(p.x, p.y, p.w, p.h, 14);
-    const eyeY = p.y + (p.h < player.h ? 14 : 22);
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(p.x + 36, eyeY, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#222';
-    ctx.beginPath();
-    ctx.arc(p.x + 39, eyeY + 1, 5, 0, Math.PI * 2);
-    ctx.fill();
+    // Spieler: Pose aus dem Spielzustand, Zeichnen übernimmt die Figur
+    const ducking = isDucking();
+    const pose = ducking ? 'duck' : player.onGround ? 'run' : 'jump';
+    const b = playerBox(player, ducking);
+    drawCharacter(character, ctx, pose, { x: b.x, y: b.y, w: b.w, h: b.h, frame: animFrame, vy: player.vy });
 
     // Score
     ctx.fillStyle = '#123';
@@ -186,17 +182,6 @@ export function createGame(canvas) {
       ctx.fillStyle = `rgba(255,0,0,${(flashFrames / 20) * 0.4})`;
       ctx.fillRect(0, 0, W, H);
     }
-  }
-
-  function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-    ctx.fill();
   }
 
   let last = performance.now();

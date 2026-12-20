@@ -14,6 +14,7 @@ export const GAME = {
   speed: 7,
   spawnMinFrames: 75,
   spawnMaxFrames: 140,
+  defaultCharacter: 'tilda',
   hitboxShrink: 8, // px pro Seite, kinderfreundlich
   duckHeight: 40, // Höhe der geduckten Figur (stehend: 72)
   duckTimeoutMs: 600, // Remote-Ducken endet ohne Auffrischung (verlorenes "aufgestanden"-Paket)
