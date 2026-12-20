@@ -8,8 +8,6 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="tv">
-  <canvas id="game"></canvas>
-
   <div id="overlay" class="overlay">
     <div class="pair-box">
       <h1>tildihop</h1>
@@ -22,9 +20,18 @@
     </div>
   </div>
 
+  <div id="loading" class="overlay hidden">
+    <div class="pair-box">
+      <h1>Lade …</h1>
+      <p id="loading-game"></p>
+      <p class="hint">Esc = abbrechen</p>
+    </div>
+  </div>
+
   <div id="menu" class="overlay hidden">
     <div class="pair-box menu-box">
       <h1>Spiel wählen</h1>
+      <p id="menu-error" class="menu-error" role="alert" hidden></p>
       <ul id="game-list" class="game-list"></ul>
       <p class="hint">← → wählen · Enter/OK starten · Leertaste = Springen · Pfeil runter = Ducken · Esc = Spielauswahl · M = Ton an/aus</p>
     </div>

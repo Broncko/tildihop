@@ -5,19 +5,24 @@ import QRCode from 'https://esm.sh/qrcode@1.5.4';
 import { ROOM_ALPHABET, ROOM_LENGTH, roomToPeerId } from './config.js';
 import { isGestureType } from './gestures/types.js';
 import { listGames, getGame } from './games/index.js';
+import { createGameLoader } from './games/loader.js';
 import { createGameMenu } from './menu.js';
 import { createMusicPlayer } from './audio/music.js';
 
-const canvas = document.getElementById('game');
 const overlay = document.getElementById('overlay'); // Kopplung (QR)
 const qrCanvas = document.getElementById('qr');
 const roomEl = document.getElementById('room-code');
 const urlEl = document.getElementById('room-url');
 const statusEl = document.getElementById('status');
+const loadingEl = document.getElementById('loading');
+const loadingGameEl = document.getElementById('loading-game');
+const menuErrorEl = document.getElementById('menu-error');
 
 let activeConn = null;
 let current = null; // { def, instance } des laufenden Spiels
+let canvas = null; // Canvas der aktuellen Spielinstanz (frisch pro Start, auch während des Ladens)
 let music = null; // wird erst in einer Nutzeraktion (Spielstart) erzeugt, Autoplay-Regeln
+const loader = createGameLoader();
 
 const menu = createGameMenu({
   root: document.getElementById('menu'),
@@ -28,17 +33,65 @@ const menu = createGameMenu({
 
 // ---------- Spielablauf ----------
 
-function startGame(id) {
-  const def = getGame(id);
-  if (current) current.instance.destroy();
-  if (!music) music = createMusicPlayer(); // Klick/Enter der Auswahl ist die nötige Nutzeraktion
-  menu.hide();
-  current = { def, instance: def.create(canvas, { music }) };
+// Pro Spielinstanz ein frisches Canvas: ein Canvas mit 2D-Kontext liefert kein WebGL mehr.
+function mountCanvas() {
+  unmountCanvas();
+  canvas = document.createElement('canvas');
+  canvas.id = 'game';
+  document.body.prepend(canvas); // vor den Overlays, damit diese darüber liegen
+  return canvas;
 }
 
-function leaveGame() {
+function unmountCanvas() {
+  if (canvas) canvas.remove();
+  canvas = null;
+}
+
+function showLoading(name) {
+  loadingGameEl.textContent = name;
+  loadingEl.classList.remove('hidden');
+}
+
+function hideLoading() {
+  loadingEl.classList.add('hidden');
+}
+
+function startGame(id) {
+  const def = getGame(id);
+  // Laufendes oder ladendes Spiel beenden, bevor das neue startet.
+  loader.cancel();
   if (current) current.instance.destroy();
   current = null;
+  if (!music) music = createMusicPlayer(); // Klick/Enter der Auswahl ist die nötige Nutzeraktion
+  menu.hide();
+  menuErrorEl.hidden = true;
+  const target = mountCanvas();
+  showLoading(def.name);
+  loader.load(() => def.create(target, { music }), {
+    onReady(instance) {
+      hideLoading();
+      current = { def, instance };
+      // Verbindung während des Ladens verloren (Kopplung sichtbar): pausiert starten.
+      if (!overlay.classList.contains('hidden')) instance.setPaused(true);
+    },
+    onError(err) {
+      console.error(err);
+      unmountCanvas();
+      hideLoading();
+      menuErrorEl.textContent = `„${def.name}“ konnte nicht geladen werden. Bitte wähle ein anderes Spiel.`;
+      menuErrorEl.hidden = false;
+      menu.show();
+    },
+  });
+}
+
+// Beendet Spiel bzw. Ladevorgang und öffnet die Spielauswahl.
+function leaveGame() {
+  loader.cancel();
+  hideLoading();
+  if (current) current.instance.destroy();
+  current = null;
+  unmountCanvas();
   menu.show();
 }
 
@@ -50,6 +103,7 @@ function dispatch(evt, source) {
 }
 
 function showMenuOrResume() {
+  if (loader.loading) return; // Spiel lädt noch; nach dem Laden entscheidet der Zustand
   if (current) current.instance.setPaused(false);
   else menu.show();
 }
@@ -59,10 +113,12 @@ function showMenuOrResume() {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') {
     if (music) music.toggleMuted();
-  } else if (!current || menu.isOpen) {
+  } else if (menu.isOpen) {
     return; // in der Auswahl gelten nur Menütasten
   } else if (e.code === 'Escape') {
-    leaveGame();
+    if (current || loader.loading) leaveGame(); // auch während des Ladens abbrechen
+  } else if (!current) {
+    return; // ohne laufendes Spiel (Kopplung, Ladeanzeige) keine Spielbewegungen
   } else if (e.code === 'Space') {
     e.preventDefault();
     dispatch({ type: 'JUMP' }, 'local');
