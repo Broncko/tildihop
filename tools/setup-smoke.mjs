@@ -51,7 +51,7 @@ try {
   await b.key('KeyS');
   await b.waitFor(MENU_OPEN, 5000, 'S überspringt die Einrichtung');
   check(await b.evaluate(`!(${SETUP_OPEN})`), 'S: Einrichtung zu, Spielauswahl offen');
-  await phone.waitFor("document.getElementById('pose-status').textContent.startsWith('Fertig eingerichtet')", 10000, 'Handy erhält die Bestätigung');
+  await phone.waitFor("document.body.dataset.setup === 'done'", 10000, 'Handy erhält die Bestätigung');
   check(true, 'Handy erhält die Bestätigung und beendet die Einrichtung');
   check(await b.evaluate("!document.getElementById('setup-video').srcObject"), 'Videostrom am TV beendet');
 
@@ -59,6 +59,7 @@ try {
   check(errs.length === 0, `keine Konsolenfehler${errs.length ? `:\n  ${errs.join('\n  ')}` : ''}`);
 } catch (err) {
   check(false, err.message);
+  if (phone) console.log(`  Handy: ${await phone.evaluate("document.getElementById('status').textContent + ' | ' + document.getElementById('pose-status').textContent").catch((e) => e.message)}`);
   const errs = [...b.errors, ...(phone ? phone.errors : [])];
   if (errs.length) console.log(`  Konsole:\n  ${errs.join('\n  ')}`);
   if (SHOTS) await b.screenshot(join(SHOTS, 'setup-fail.png')).catch(() => {});

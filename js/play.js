@@ -75,6 +75,7 @@ function connect(room) {
       setStatus(`Verbunden mit ${room}`, 'ok');
       testBtn.disabled = false;
       setupDone = false;
+      delete document.body.dataset.setup;
       setupTracker.reset();
       if (!video.srcObject) setPoseStatus('Tippe auf „Kamera starten“ – die Einrichtung siehst du dann am Fernseher.');
       maybeCallTv();
@@ -82,6 +83,7 @@ function connect(room) {
     conn.on('data', (msg) => {
       if (msg && msg.type === 'SETUP_DONE' && !setupDone) {
         setupDone = true;
+        document.body.dataset.setup = 'done'; // stabiles Merkmal (Statuszeile wird vom nächsten Bild überschrieben)
         closeCall();
         setPoseStatus('Fertig eingerichtet – los geht’s! Wähle am Fernseher ein Spiel.');
       }
