@@ -81,6 +81,22 @@ export const FLIGHT_VIEW = {
   camLerp: 4, // Nachführung der Kamera (1/s)
   capacity: 64, // Instanzen je Objektart (sichtbar: 6 Abschnitte)
   restartDelayMs: 1500, // Ergebnisbildschirm: so lange sperren, bevor Arme ausbreiten neu startet
+  // Grafik (#16)
+  skyTop: 0x2f86d6,
+  skyHorizon: 0xcfe9f7, // = Nebelfarbe
+  sunDir: [-0.45, 0.55, -0.7], // Richtung zur Sonne (vor dem Flugzeug, links oben)
+  flatHalf: 48, // Ebene |x| ≤ flatHalf (Flugbahn, Felder, Fluss); dahinter steigen Hügel an
+  hillRamp: 40, // Breite des Übergangs zu den Hügeln
+  hillHeight: 14, // größte Hügelhöhe
+  terrainHalf: 190, // Gelände-Gitter: x ∈ [−190, 190]
+  terrainSeg: 48, // Gitterfelder je Richtung
+  fovBase: 58, // Bildwinkel bei Starttempo …
+  fovFast: 68, // … und bei Höchsttempo
+  shakeMs: 450, // Kamerawackeln nach Crash
+  shakeAmp: 0.5,
+  particlesMax: 400, // Partikel insgesamt (quality=low: 100)
+  autoLowFps: 45, // nach dem Start dauerhaft darunter → Effekte reduzieren, nächster Start mit quality=low
+  trailEveryMs: 16, // Kondensstreifen: alle so viele ms ein Partikel (≈ jedes Bild)
 };
 
 // Pose-Tracking (MediaPipe Tasks Vision, feste Versionen).

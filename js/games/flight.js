@@ -4,8 +4,10 @@
 import { FLIGHT as F, FLIGHT_VIEW as V, THREE_URL } from '../config.js';
 import { getCharacter } from '../characters/index.js';
 import { createFlightState, setSteer, advance, restart, resetClock } from '../flight/state.js';
+import { createFpsGuard } from '../flight/fps-guard.js';
 
 const BEST_KEY = 'tildihop.flight.best';
+const QUALITY_KEY = 'tildihop.flight.quality'; // 'low', wenn das Gerät zu langsam war
 const POSE_MS = { crash: 700, celebrate: 450 };
 
 let threePromise = null;
@@ -17,6 +19,17 @@ function loadThree() {
     });
   }
   return threePromise;
+}
+
+function storage(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem(key);
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // privater Modus o. Ä.
+  }
+  return null;
 }
 
 function readBest() {
@@ -55,8 +68,15 @@ export const flight = {
       import('../flight/scene.js'),
       import('../flight/hud.js'),
     ]);
+    const params = new URLSearchParams(location.search);
     const character = getCharacter(env.characterId || this.defaultCharacter, { render: '3d' });
-    const view = createFlightScene(THREE, canvas, character); // wirft ohne WebGL
+    // Qualität: ?quality=low|high erzwingt (high löscht eine gemerkte Rückstufung); sonst die
+    // gemerkte Stufe, falls das Gerät beim letzten Mal zu langsam war.
+    const forced = params.get('quality');
+    if (forced === 'high') storage(QUALITY_KEY, null);
+    const quality = forced === 'low' || (forced !== 'high' && storage(QUALITY_KEY) === 'low') ? 'low' : 'high';
+    const antialias = params.get('aa') === '0' ? false : undefined; // ?aa=0: ohne Kantenglättung
+    const view = createFlightScene(THREE, canvas, character, { quality, antialias }); // wirft ohne WebGL
     let hud;
     try {
       hud = createFlightHud(canvas);
@@ -66,8 +86,11 @@ export const flight = {
     }
 
     const { music, sfx } = env;
-    const debug = new URLSearchParams(location.search).get('debug') === '1';
-    const state = createFlightState();
+    const debug = params.get('debug') === '1';
+    // ?seed=123: feste Welt (Screenshots, Vergleiche); sonst zufällig
+    const fixedSeed = Number.isInteger(Number(params.get('seed'))) && params.has('seed') ? Number(params.get('seed')) : null;
+    const state = createFlightState(fixedSeed === null ? {} : { seed: fixedSeed });
+    const fpsGuard = quality === 'high' && !forced ? createFpsGuard({ minFps: V.autoLowFps }) : null;
     let best = readBest();
     let paused = false;
     let destroyed = false;
@@ -90,7 +113,7 @@ export const flight = {
     const armsActive = (now) => now < armsUntil;
 
     function newGame() {
-      restart(state, Math.floor(Math.random() * 2 ** 31));
+      restart(state, fixedSeed ?? Math.floor(Math.random() * 2 ** 31));
       view.reset();
       hud.hideResult();
       pose = 'fly';
@@ -128,14 +151,20 @@ export const flight = {
       rafId = requestAnimationFrame(frame);
       const dt = lastNow === null ? 0 : Math.min(0.25, (now - lastNow) / 1000);
       lastNow = now;
+      let events = [];
       if (!paused) {
         if (localSteer !== 0) setSteer(state, localSteer);
-        handle(advance(state, now), now);
+        events = advance(state, now);
+        handle(events, now);
       }
       if (now >= poseUntil && state.phase === 'playing') pose = 'fly';
       const p = poseUntil > poseFrom ? Math.min(1, (now - poseFrom) / (poseUntil - poseFrom)) : 0;
-      view.update(state, { t: now / 1000, dt: paused ? 0 : dt, pose, p });
+      view.update(state, { t: now / 1000, dt: paused ? 0 : dt, pose, p, events });
       view.render();
+      if (fpsGuard && fpsGuard.update(now, paused)) {
+        view.reduce(); // sofort leichter …
+        storage(QUALITY_KEY, 'low'); // … und beim nächsten Start auch ohne Kantenglättung
+      }
 
       hud.setScore(state.score);
       hud.setLives(state.lives, F.lives);
@@ -147,7 +176,8 @@ export const flight = {
           fpsFrames = 0;
           fpsSince = now;
         }
-        hud.setDebug(`${fps.toFixed(0)} FPS · ${view.drawCalls} Draw-Calls · Steuer ${state.steer.toFixed(2)}`);
+        const q = view.reduced ? (quality === 'low' ? 'niedrig' : 'reduziert') : 'hoch';
+        hud.setDebug(`${fps.toFixed(0)} FPS · ${view.drawCalls} Draw-Calls · ${view.particles} Partikel · Qualität ${q} · Steuer ${state.steer.toFixed(2)}`);
       }
     }
 
