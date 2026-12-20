@@ -58,6 +58,29 @@ export const FLIGHT = {
   treeRadius: 1.6,
   houseHalf: 3,
   pillarHalf: 1.2,
+  armsTimeoutMs: 600, // ARMS_OUT vom Handy gilt so lange ohne Heartbeat (Heartbeat alle 200 ms)
+};
+
+// three.js (feste Version), wird nur beim Start eines 3D-Spiels per import() geladen.
+export const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+
+// Darstellung von "Tilda fliegt" (three.js). Leistungsbudget für Smart-TVs: feste interne
+// Auflösung, pixelRatio 1, kein Antialiasing, keine Schatten, wenige Draw-Calls.
+export const FLIGHT_VIEW = {
+  width: 1280,
+  height: 720,
+  sky: 0x9fdcff,
+  fogNear: 70,
+  fogFar: 250, // ≈ sichtbare Strecke (aheadChunks × chunkLength)
+  flyY: 7, // Flughöhe (Bäume und Häuser sind höher, die Brückenfahrbahn liegt darüber)
+  deckY: 12, // Unterkante der Brückenfahrbahn
+  camBack: 12, // Kamera so weit hinter …
+  camUp: 5, // … und über dem Flugzeug
+  camLook: 24, // Blickpunkt so weit vor dem Flugzeug
+  camFollow: 0.75, // Anteil der seitlichen Flugzeugposition, dem die Kamera folgt
+  camLerp: 4, // Nachführung der Kamera (1/s)
+  capacity: 64, // Instanzen je Objektart (sichtbar: 6 Abschnitte)
+  restartDelayMs: 1500, // Ergebnisbildschirm: so lange sperren, bevor Arme ausbreiten neu startet
 };
 
 // Pose-Tracking (MediaPipe Tasks Vision, feste Versionen).

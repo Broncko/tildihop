@@ -6,6 +6,7 @@
 //   advance(state, nowMs)            pro Frame aufrufen; rechnet feste Schritte à 1/60 s; liefert die Ereignisse
 //   step(state, dt?)                 genau ein Schritt (Tests); liefert die Ereignisse dieses Schritts
 //   restart(state, seed?)            Zustand zurücksetzen (gleicher Seed, wenn keiner angegeben)
+//   resetClock(state)                nach einer Pause: nächstes advance() holt keine Zeit nach
 //
 // Zustandsfelder (nur lesen):
 //   phase 'playing' | 'over'         nach dem letzten Leben 'over' (Punkte bleiben), Welt steht dann still
@@ -69,6 +70,11 @@ export function setSteer(s, value, nowMs) {
 
 export function restart(s, seed) {
   Object.assign(s, createFlightState({ seed: seed ?? s.seed, objects: s.fixedObjects }));
+}
+
+export function resetClock(s) {
+  s._lastNow = null;
+  s._acc = 0;
 }
 
 export function step(s, dt = F.dt) {

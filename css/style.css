@@ -80,6 +80,25 @@ button.secondary { background: #dde6ee; }
 .game-card em { color: #567; font-size: 18px; font-weight: 400; }
 .game-card:focus { outline: none; border-color: #ffb300; background: #fff6dc; }
 
+/* ---------- HUD "Tilda fliegt" (HTML über dem WebGL-Canvas) ---------- */
+.flight-hud { position: fixed; inset: 0; pointer-events: none; font-weight: 700; color: #123; }
+.flight-hud .hidden { display: none; }
+.fh-score { position: absolute; top: 3vh; right: 4vw; font-size: 9vh; text-shadow: 0 2px 0 #fff8; }
+.fh-lives { position: absolute; top: 4vh; left: 4vw; font-size: 7vh; letter-spacing: 0.15em; color: #e53935; text-shadow: 0 2px 0 #fff8; }
+.fh-lives .lost { color: #0003; }
+.fh-hint {
+  position: absolute; left: 50%; bottom: 8vh; transform: translateX(-50%);
+  background: #fffe; border-radius: 2vh; padding: 1.4vh 3vh; font-size: 5vh;
+  animation: fh-bounce 1.2s ease-in-out infinite;
+}
+@keyframes fh-bounce { 50% { transform: translateX(-50%) translateY(-1vh); } }
+.fh-pop { position: absolute; left: 50%; top: 30vh; transform: translateX(-50%); font-size: 9vh; color: #ffb300; text-shadow: 0 3px 0 #0004; opacity: 0; }
+.fh-pop.show { animation: fh-pop 0.7s ease-out; }
+@keyframes fh-pop { from { opacity: 1; transform: translate(-50%, 0) scale(1.3); } to { opacity: 0; transform: translate(-50%, -8vh) scale(1); } }
+.fh-debug { position: absolute; left: 1vw; bottom: 1vh; font: 14px monospace; background: #000a; color: #cfe; padding: 4px 8px; border-radius: 6px; }
+.fh-result { pointer-events: auto; }
+.fh-final { font-size: 40px; margin: 0.3em 0; }
+
 /* ---------- Smartphone ---------- */
 .play { background: #f3f7fa; }
 .play main {

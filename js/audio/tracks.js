@@ -37,3 +37,6 @@ export const TRACKS = {
     }),
   },
 };
+
+// Platzhalter für "Tilda fliegt", bis das eigene Stück „Himmelsflug“ kommt (#12).
+TRACKS.skyflight = { ...TRACKS.adventure, name: 'Himmelsflug (Platzhalter)', bpm: 126 };

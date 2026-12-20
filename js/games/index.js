@@ -5,6 +5,7 @@ import { GESTURE_TYPES } from '../gestures/types.js';
 import { CHARACTERS } from '../characters/index.js';
 import { TRACKS } from '../audio/tracks.js';
 import { jumpnrun } from './jumpnrun.js';
+import { flight } from './flight.js';
 
 export const DEFAULT_GAME = 'jumpnrun';
 
@@ -26,7 +27,7 @@ export function validateGame(g) {
   return g;
 }
 
-export const GAMES = new Map([jumpnrun].map((g) => [g.id, validateGame(g)]));
+export const GAMES = new Map([jumpnrun, flight].map((g) => [g.id, validateGame(g)]));
 
 export function listGames() {
   return [...GAMES.values()];

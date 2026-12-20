@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FLIGHT as F } from '../js/config.js';
 import { createWorld } from '../js/flight/world.js';
 import { hitsObstacle, passesRing } from '../js/flight/collision.js';
-import { createFlightState, setSteer, step, advance, restart } from '../js/flight/state.js';
+import { createFlightState, setSteer, step, advance, restart, resetClock } from '../js/flight/state.js';
 
 // Zustand mit eigenem Objekt-Satz (statt Welt) für gezielte Szenarien.
 function stateWith(objs, seed = 1) {
@@ -187,6 +187,20 @@ test('advance: Fixed-Timestep, Ereignisse, lange Pausen werden gekappt', () => {
   setSteer(s, 1, s.clockMs);
   advance(s, s.clockMs + 100);
   assert.ok(s.x > 0);
+});
+
+test('resetClock: nach einer Pause wird keine Zeit nachgeholt, alte Steuerwerte verfallen', () => {
+  const s = createFlightState({ seed: 6 });
+  advance(s, 1000);
+  advance(s, 1100);
+  setSteer(s, 1);
+  const z = s.z;
+  resetClock(s);
+  advance(s, 1100 + 10000); // erstes advance nach der Pause: kein Schritt
+  assert.equal(s.z, z);
+  advance(s, 1100 + 10000 + 1000 / 60 + 1);
+  assert.ok(s.z > z && s.z - z < 1);
+  assert.equal(s.steer, 0, 'Steuerwert von vor der Pause ist abgelaufen');
 });
 
 test('Objekte: stabile ids, Fenster folgt dem Flugzeug', () => {

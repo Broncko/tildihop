@@ -24,6 +24,8 @@ python3 -m http.server 8000
 
 Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Bewegungen (`gestures`), untergeordnete Ressourcen (`defaultCharacter`, `music`) und `create(canvas, env)`. Alle Spiele teilen das Bewegungs-Vokabular aus `js/gestures/types.js` (`JUMP`, `DUCK`, `ARMS_OUT`, `STEER`); ein Spiel ignoriert Bewegungen, die es nicht deklariert. Instanzen haben dieselbe Schnittstelle: `handleGesture(evt, source)`, `setPaused(bool)`, `destroy()`. Neues Spiel = Datei in `js/games/` + Eintrag in `js/games/index.js`; die Registry prüft Bewegungen, Figur und Musik.
 
+**Tilda fliegt** (`js/games/flight.js`, 3D mit three.js r170, wird erst beim Start vom CDN geladen): Arme ausbreiten und kippen lenkt das Flugzeug stufenlos, am TV auch **Pfeil links/rechts** (oder A/D). Bäume, Häuser und Brückenpfeiler kosten ein Leben, Ringe geben +5. Nach 3 Crashs kommt der Ergebnisbildschirm mit Rekord (`localStorage`); **Enter** oder erneutes Arme-Ausbreiten startet neu. Spiellogik rein in `js/flight/` (`world.js`, `collision.js`, `state.js`), Darstellung in `js/flight/scene.js` (ein `InstancedMesh` je Objektart, ca. 20 Draw-Calls), HUD als HTML-Overlay in `js/flight/hud.js`. `tv.html?debug=1` zeigt FPS und Draw-Calls. Figur und Musik sind noch Platzhalter (#11, #12).
+
 Ablauf am TV: QR-Code scannen → **Spielauswahl** (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
 
 ## Musik
@@ -59,6 +61,8 @@ Beim Start kurz ruhig hinstellen (ca. 1 s Kalibrierung der Stehhöhe). Sichtbar 
 Beispiel: `play.html?room=A7K9&debug=1&lift=0.15`
 
 Tests der Erkennungslogik: `npm test` (nutzt `node --test`, keine Abhängigkeiten).
+
+Browser-Test der TV-Seite (Chrome headless, braucht Netz für three.js/PeerJS): `node tools/tv-smoke.mjs [--runs 10] [--full] [--shots DIR]` startet „Tilda fliegt“ mehrfach, lenkt per Tastatur, prüft Draw-Calls, Konsolenfehler und Speicher und startet zum Vergleich das Jump'n'Run. `--full` spielt bis zum Ergebnisbildschirm.
 
 ## Deployment
 

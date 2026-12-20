@@ -58,6 +58,7 @@ function hideLoading() {
 
 function startGame(id) {
   const def = getGame(id);
+  steerKeys.left = steerKeys.right = false;
   // Laufendes oder ladendes Spiel beenden, bevor das neue startet.
   loader.cancel();
   if (current) current.instance.destroy();
@@ -87,6 +88,7 @@ function startGame(id) {
 
 // Beendet Spiel bzw. Ladevorgang und öffnet die Spielauswahl.
 function leaveGame() {
+  steerKeys.left = steerKeys.right = false;
   loader.cancel();
   hideLoading();
   if (current) current.instance.destroy();
@@ -110,6 +112,14 @@ function showMenuOrResume() {
 
 // ---------- Tastatur (Fallback ohne Handy) ----------
 
+// ← / → (oder A / D) lenken: gedrückt = −1 / +1, beide oder keine = 0.
+const steerKeys = { left: false, right: false };
+const STEER_KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+
+function sendSteer() {
+  dispatch({ type: 'STEER', value: (steerKeys.right ? 1 : 0) - (steerKeys.left ? 1 : 0) }, 'local');
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') {
     if (music) music.toggleMuted();
@@ -125,10 +135,25 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
     e.preventDefault();
     dispatch({ type: 'DUCK', active: true }, 'local');
+  } else if (STEER_KEYS[e.code]) {
+    e.preventDefault();
+    if (e.repeat) return;
+    steerKeys[STEER_KEYS[e.code]] = true;
+    sendSteer();
   }
 });
 window.addEventListener('keyup', (e) => {
   if (e.code === 'ArrowDown' || e.code === 'KeyS') dispatch({ type: 'DUCK', active: false }, 'local');
+  else if (STEER_KEYS[e.code] && steerKeys[STEER_KEYS[e.code]]) {
+    steerKeys[STEER_KEYS[e.code]] = false;
+    sendSteer();
+  }
+});
+// Fenster verliert den Fokus: losgelassene Tasten kommen nicht mehr an.
+window.addEventListener('blur', () => {
+  if (!steerKeys.left && !steerKeys.right) return;
+  steerKeys.left = steerKeys.right = false;
+  sendSteer();
 });
 
 // Klick auf den Kopplungs-Hinweis: ohne Handy weiterspielen (Tastatur).
@@ -171,9 +196,11 @@ function handleConnection(conn) {
   conn.on('close', () => {
     if (activeConn !== conn) return;
     activeConn = null;
-    // Spiel anhalten (Musik pausiert mit); Ducken-Zustand zurücksetzen.
+    // Spiel anhalten (Musik pausiert mit); gehaltene Zustände zurücksetzen.
     if (current) {
       dispatch({ type: 'DUCK', active: false }, 'remote');
+      dispatch({ type: 'ARMS_OUT', active: false }, 'remote');
+      dispatch({ type: 'STEER', value: 0 }, 'remote');
       current.instance.setPaused(true);
     }
     menu.hide();

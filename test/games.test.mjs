@@ -61,3 +61,14 @@ test("Jump'n'Run: Instanz-Schnittstelle, Musik startet/pausiert/stoppt mit dem S
   assert.deepEqual(calls.slice(1), [['pause'], ['resume'], ['stop']]);
   assert.ok(cancelled >= 1, 'Spielschleife beendet');
 });
+
+test('Tilda fliegt: Registry-Eintrag mit Lenken, Arme ausbreiten, 3D-Figur und eigener Musik', async () => {
+  const g = getGame('flight');
+  assert.equal(g.id, 'flight');
+  assert.deepEqual(g.gestures, ['STEER', 'ARMS_OUT']);
+  assert.equal(g.defaultCharacter, 'tilda-plane');
+  assert.equal(g.music, 'skyflight');
+  const { getCharacter } = await import('../js/characters/index.js');
+  assert.equal(getCharacter(g.defaultCharacter, { render: '3d' }).render, '3d');
+  assert.ok(listGames().map((x) => x.id).includes('jumpnrun'), "Jump'n'Run bleibt");
+});

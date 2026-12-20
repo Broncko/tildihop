@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME } from '../js/config.js';
 import {
-  POSES, CHARACTERS, getCharacter, listCharacters, validateCharacter, drawCharacter,
+  POSES, POSES_3D, CHARACTERS, getCharacter, listCharacters, validateCharacter, drawCharacter,
 } from '../js/characters/index.js';
 
 // Fake-Canvas-Kontext: zeichnet nichts, merkt sich aber alle Koordinaten (Bounding-Box).
@@ -45,7 +45,24 @@ test('Figur ohne unterstützte Bewegung wird abgelehnt', () => {
   assert.throws(() => validateCharacter({ id: 'x', poses: { run() {}, jump() {} } }), /duck/);
 });
 
+test('3D-Figuren: Validierung und Auswahl nach Darstellung', () => {
+  const ok = { id: 'x3', render: '3d', build() {}, poses: { fly() {}, crash() {}, celebrate() {} } };
+  assert.doesNotThrow(() => validateCharacter(ok));
+  assert.throws(() => validateCharacter({ ...ok, build: undefined }), /build/);
+  assert.throws(() => validateCharacter({ ...ok, poses: { fly() {}, crash() {} } }), /celebrate/);
+  assert.throws(() => validateCharacter({ ...ok, render: 'vr' }), /Darstellung/);
+  const plane = getCharacter('tilda-plane', { render: '3d' });
+  assert.equal(plane.id, 'tilda-plane');
+  for (const pose of POSES_3D) assert.equal(typeof plane.poses[pose], 'function');
+  // unpassende oder unbekannte ID → Standardfigur der jeweiligen Darstellung
+  assert.equal(getCharacter('tilda', { render: '3d' }).id, 'tilda-plane');
+  assert.equal(getCharacter('tilda-plane').id, 'tilda');
+  assert.equal(getCharacter('gibt-es-nicht', { render: '3d' }).id, 'tilda-plane');
+  assert.equal(listCharacters().find((c) => c.id === 'tilda-plane').render, '3d');
+});
+
 for (const [id, character] of CHARACTERS) {
+  if (character.render === '3d') continue; // 3D-Figuren zeichnen nicht ins Canvas
   for (const pose of POSES) {
     test(`${id}: Pose "${pose}" zeichnet innerhalb der Kollisionsbox`, () => {
       const box = pose === 'duck' ? DUCKED : STAND;
