@@ -179,35 +179,43 @@ const PORTRAIT = window.matchMedia('(orientation: portrait)').matches;
 const VIDEO_BASE = PORTRAIT
   ? { width: { ideal: 480 }, height: { ideal: 640 }, aspectRatio: { ideal: 3 / 4 } }
   : { width: { ideal: 640 }, height: { ideal: 480 }, aspectRatio: { ideal: 4 / 3 } };
-const WIDE_LABEL = /ultra.?wide|ultrawide|0[.,]5\s*x|weitwinkel/i;
-
-// Stellt die Kamera so weitwinkelig wie möglich ein: bevorzugt eine Ultraweitwinkel-
-// Kamera (falls der Browser sie als eigenes Gerät anbietet), sonst minimaler Zoom.
-async function widenCamera(stream) {
-  let info = 'Weitwinkel: nicht verfügbar';
+// Nur die Frontkamera. Die Rückkamera würde das Kind nicht zeigen (Vorschau/Einrichtung
+// wären falsch), deshalb wird sie aktiv abgelehnt.
+async function openFrontCamera() {
+  const constraints = { ...VIDEO_BASE, facingMode: { exact: 'user' } };
+  let stream;
   try {
-    const current = stream.getVideoTracks()[0].getSettings().deviceId;
-    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
-      (d) => d.kind === 'videoinput',
-    );
-    const wide = devices.find((d) => WIDE_LABEL.test(d.label) && d.deviceId !== current);
-    if (wide) {
-      const wideStream = await navigator.mediaDevices.getUserMedia({
-        video: { ...VIDEO_BASE, deviceId: { exact: wide.deviceId } },
-        audio: false,
-      });
-      stream.getTracks().forEach((t) => t.stop());
-      stream = wideStream;
-      info = `Weitwinkel-Kamera: ${wide.label}`;
-    }
+    stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
+  } catch (err) {
+    if (err.name !== 'OverconstrainedError') throw err;
+    // Gerät ohne Frontkamera-Angabe (z. B. Laptop-Webcam am Test-Setup): ohne exact versuchen,
+    // das Ergebnis unten trotzdem prüfen.
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { ...VIDEO_BASE, facingMode: 'user' },
+      audio: false,
+    });
+  }
+  const track = stream.getVideoTracks()[0];
+  const facing = track.getSettings().facingMode;
+  if (facing === 'environment') {
+    stream.getTracks().forEach((t) => t.stop());
+    throw new Error('Es wurde die Rückkamera geliefert. Bitte die Frontkamera nutzen.');
+  }
+  return stream;
+}
+
+// Zoom auf das Minimum (größtes Sichtfeld), falls die Kamera Zoom unterstützt.
+async function widenCamera(stream) {
+  let info = 'Weitwinkel: kein Zoom verfügbar';
+  try {
     const track = stream.getVideoTracks()[0];
     const caps = track.getCapabilities ? track.getCapabilities() : {};
-    if (caps.zoom && caps.zoom.min < (track.getSettings().zoom ?? Infinity)) {
+    if (caps.zoom) {
       await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
-      info += `${wide ? ', ' : 'Weitwinkel: '}Zoom ${caps.zoom.min}×`;
+      info = `Zoom ${caps.zoom.min}×`;
     }
   } catch (err) {
-    console.warn('Weitwinkel-Einstellung fehlgeschlagen', err);
+    console.warn('Zoom-Einstellung fehlgeschlagen', err);
   }
   console.info(info);
   return { stream, info };
@@ -217,11 +225,9 @@ async function startCamera() {
   startBtn.disabled = true;
   try {
     if (!video.srcObject) {
-      let stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', ...VIDEO_BASE },
-        audio: false,
-      });
-      ({ stream, info: cameraInfo } = await widenCamera(stream));
+      const front = await openFrontCamera();
+      const { stream, info } = await widenCamera(front);
+      cameraInfo = `Kamera: Frontkamera, ${info}`;
       video.srcObject = stream;
     }
     await video.play();
