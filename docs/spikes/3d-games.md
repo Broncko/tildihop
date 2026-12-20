@@ -2,7 +2,7 @@
 
 **Frage:** Wie können Spiele in 3D umgesetzt werden? Reicht die Leistung von Smart-TV-Browsern, und wie ändern sich die Ladezeiten?
 **Entscheidungskriterium:** Kann ein weiteres Spiel mit 3D-Spielwelt angelegt werden?
-**Ergebnis:** **positiv (technisch machbar), Leistung auf Ziel-TVs noch nicht gemessen.** Die Messung ist Voraussetzung für die Freigabe (Folge-Ticket, siehe unten).
+**Ergebnis:** **positiv.** Technisch machbar, und auf dem ersten Ziel-TV flüssig (60 FPS auch in der schweren Szene, siehe [Messung auf dem Ziel-TV](#messung-auf-dem-ziel-tv)). Entscheidung in #6: **Option B (echtes 3D)**, umgesetzt mit „Tilda fliegt“.
 
 ## Was nötig ist
 
@@ -51,10 +51,18 @@ Dafür liegt eine Seite bereit, die auf dem TV geöffnet wird und ohne Eingabe l
 
 Bewertung: **≥ 30 FPS im Schnitt bei der leichten Szene** ist die Untergrenze, ≥ 55 FPS ist flüssig. Wird sie auf einem Zielgerät verfehlt, bleibt dort das 2D-Spiel (die Spielauswahl kann Spiele pro Gerätefähigkeit ausblenden).
 
+**Ergebnis (20.12.2026, eingetragen in #6):**
+
+| Gerät | Browser / Version | three.js Ladezeit | leicht | mittel | schwer |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| Toshiba-TV mit Fire TV (AFTSS) | Android 9, Amazon Silk | 206 ms | 59,9 FPS | 59,7 FPS | 59,9 FPS |
+
+Alle drei Szenen laufen an der Bildwiederholrate (60 Hz) und damit deutlich über der Freigabe-Schwelle. „Tilda fliegt“ braucht mit ca. 23 Draw-Calls weniger als die mittlere Szene (102 Objekte); das Leistungsbudget hat also Reserve. Weitere Geräte (Samsung, LG, Chromecast) sind ungemessen.
+
 ## Nebenbefund: Kompatibilität des bestehenden TV-Codes
 
 `js/gestures/types.js` und `js/games/index.js` nutzen `Object.hasOwn` (Chromium ≥ 93). Auf LG webOS 2021/2022 (Chromium 79/87) und älteren Samsung-Modellen läuft das **heutige 2D-Spiel** deshalb nicht. Das ist unabhängig von 3D und mit `Object.prototype.hasOwnProperty.call` schnell behoben.
 
 ## Entscheidung
 
-Siehe das Folge-Ticket mit der Entscheidungsvorlage.
+**Option B: three.js, echtes 3D** (#6). Sie ist mit „Tilda fliegt“ (Epic #7) bereits exemplarisch umgesetzt: eigene 3D-Welt, neue Bewegungen (`ARMS_OUT`, `STEER`), three.js r170 vom CDN, erst beim Spielstart geladen. Das 2D-Jump'n'Run bleibt als Spiel für schwächere Geräte.
