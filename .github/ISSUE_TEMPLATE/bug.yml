@@ -1,0 +1,60 @@
+name: Fehler
+description: Etwas funktioniert nicht wie erwartet
+labels: [bug]
+body:
+  - type: textarea
+    id: expected
+    attributes:
+      label: Erwartetes Verhalten
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Tatsächliches Verhalten
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. tv.html öffnen
+        2. QR-Code scannen
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: Wie oft tritt es auf?
+      options: [Immer, Meistens, Manchmal, Einmalig]
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Handy und Browser
+      placeholder: z. B. Pixel 8, Chrome 131
+    validations:
+      required: true
+  - type: input
+    id: tv
+    attributes:
+      label: TV / Gerät für das Spiel
+      placeholder: z. B. Fire TV Stick 4K, Silk Browser
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug-Werte (bei Erkennungsproblemen)
+      description: Öffne play.html mit `?debug=1` und füge die Debug-Zeilen ein (lift, vel, schulter, fps, Kamera). Wenn möglich ein Screenshot mit Skelett.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Aufbau
+      description: Abstand zum Handy, Hochformat/Querformat, Lichtverhältnisse, Größe der Person, Hintergrund.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Konsole / Fehlermeldungen
+      render: shell

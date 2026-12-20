@@ -1,0 +1,45 @@
+name: Feature / Idee
+description: Neue Funktion oder Verbesserung vorschlagen
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Ausgangslage / Problem
+      description: Was ist heute nicht gut oder fehlt? Wer hat das Problem (Kind, Eltern, Entwicklung)?
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Gewünschtes Ergebnis
+      description: Was soll danach möglich sein? Beschreibe das Verhalten, nicht die Lösung.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Abnahmekriterien
+      description: Prüfbare Punkte, an denen man erkennt, dass das Ticket fertig ist.
+      placeholder: |
+        - [ ] Wenn …, dann …
+        - [ ] …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Bereich
+      multiple: true
+      options: [TV-Spiel, Controller (Handy), Bewegungserkennung, Verbindung (WebRTC), Deployment, Doku]
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Nicht Teil dieses Tickets
+      description: Was ausdrücklich nicht dazugehört.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Ideen, Alternativen, Links
