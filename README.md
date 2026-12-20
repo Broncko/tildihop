@@ -24,19 +24,21 @@ python3 -m http.server 8000
 
 Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Bewegungen (`gestures`), untergeordnete Ressourcen (`defaultCharacter`, `music`) und `create(canvas, env)`. Alle Spiele teilen das Bewegungs-Vokabular aus `js/gestures/types.js` (`JUMP`, `DUCK`, `ARMS_OUT`, `STEER`); ein Spiel ignoriert Bewegungen, die es nicht deklariert. Instanzen haben dieselbe Schnittstelle: `handleGesture(evt, source)`, `setPaused(bool)`, `destroy()`. Neues Spiel = Datei in `js/games/` + Eintrag in `js/games/index.js`; die Registry prüft Bewegungen, Figur und Musik.
 
-**Tilda fliegt** (`js/games/flight.js`, 3D mit three.js r170, wird erst beim Start vom CDN geladen): Arme ausbreiten und kippen lenkt das Flugzeug stufenlos, am TV auch **Pfeil links/rechts** (oder A/D). Bäume, Häuser und Brückenpfeiler kosten ein Leben, Ringe geben +5. Nach 3 Crashs kommt der Ergebnisbildschirm mit Rekord (`localStorage`); **Enter** oder erneutes Arme-Ausbreiten startet neu. Spiellogik rein in `js/flight/` (`world.js`, `collision.js`, `state.js`), Darstellung in `js/flight/scene.js` (ein `InstancedMesh` je Objektart, ca. 20 Draw-Calls), HUD als HTML-Overlay in `js/flight/hud.js`. `tv.html?debug=1` zeigt FPS und Draw-Calls. Figur und Musik sind noch Platzhalter (#11, #12).
+**Tilda fliegt** (`js/games/flight.js`, 3D mit three.js r170, wird erst beim Start vom CDN geladen): Arme ausbreiten und kippen lenkt das Flugzeug stufenlos, am TV auch **Pfeil links/rechts** (oder A/D). Bäume, Häuser und Brückenpfeiler kosten ein Leben, Ringe geben +5. Nach 3 Crashs kommt der Ergebnisbildschirm mit Rekord (`localStorage`); **Enter** oder erneutes Arme-Ausbreiten startet neu. Spiellogik rein in `js/flight/` (`world.js`, `collision.js`, `state.js`), Darstellung in `js/flight/scene.js` (ein `InstancedMesh` je Objektart, ca. 20 Draw-Calls), HUD als HTML-Overlay in `js/flight/hud.js`. `tv.html?debug=1` zeigt FPS und Draw-Calls. Figur „Tilda im Flugzeug“ aus Primitiven (`js/characters/tilda-plane.js`, Vorschau der Posen: `docs/figures/tilda-plane.html`), Musik „Himmelsflug“ und Soundeffekte für Ring, Crash und Spielende (`js/audio/sfx.js`).
 
-Ablauf am TV: QR-Code scannen → **Spielauswahl** (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
+Ablauf am TV: QR-Code scannen → **Spielauswahl** (zeigt den Raum-Code) (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
 
 ## Musik
 
-Die Spielmusik wird live per WebAudio synthetisiert (`js/audio/`, Stücke als Daten in `tracks.js`, keine Audiodateien). Sie startet erst mit dem Spielstart (der Klick bzw. Enter in der Spielauswahl erfüllt die Autoplay-Regeln der Browser) und läuft in Schleife. `M` schaltet den Ton an/aus.
+Die Spielmusik wird live per WebAudio synthetisiert (`js/audio/`, Stücke als Daten in `tracks.js`, keine Audiodateien): „Abenteuer“ fürs Jump'n'Run, „Himmelsflug“ für Tilda fliegt (mit Flächen-Akkorden, Feld `pad`). Soundeffekte (`sfx.js`) teilen den AudioContext der Musik. Sie startet erst mit dem Spielstart (der Klick bzw. Enter in der Spielauswahl erfüllt die Autoplay-Regeln der Browser) und läuft in Schleife. `M` schaltet den Ton an/aus.
 
 ## Hindernisse
 
 `js/obstacles.js` enthält alle Hindernis-Arten. **Springen** (am Boden): Block, Stein, Kaktus, Abgrund. **Ducken** (nicht überspringbar): Balken, Vogelschwarm, Flugzeug, Gewitterwolke. Vogelschwarm und Flugzeug fliegen etwas schneller als die Welt. Neue Art = Eintrag in `KINDS`; `npm test` simuliert Sprünge und prüft, dass Springen-Hindernisse in allen Maßen überspringbar und Ducken-Hindernisse nur geduckt passierbar sind.
 
 ## Spielfiguren
+
+Figuren haben eine Darstellung `render: '2d' | '3d'`. 3D-Figuren (für Tilda fliegt) liefern `build(THREE) → Group` und die Posen `fly`, `crash`, `celebrate` (`POSES_3D`), aufgerufen über `animateCharacter()`.
 
 Standardfigur ist **Tilda** (`GAME.defaultCharacter` in `js/config.js`). Figuren liegen in `js/characters/` und werden in `js/characters/index.js` registriert. Jede Figur zeichnet sich selbst für alle Bewegungen aus `POSES` (aktuell `run`, `jump`, `duck`); fehlt eine, wirft die Registry einen Fehler und `npm test` schlägt fehl. Wird eine neue Bewegung ins Spiel aufgenommen, kommt sie in `POSES`, und jede Figur muss sie dann implementieren. Eine Figur-Auswahl im Spiel gibt es noch nicht (`listCharacters()` und `createGame(canvas, { character })` sind dafür vorbereitet).
 
@@ -63,6 +65,10 @@ Beispiel: `play.html?room=A7K9&debug=1&lift=0.15`
 Tests der Erkennungslogik: `npm test` (nutzt `node --test`, keine Abhängigkeiten).
 
 Browser-Test der TV-Seite (Chrome headless, braucht Netz für three.js/PeerJS): `node tools/tv-smoke.mjs [--runs 10] [--full] [--shots DIR]` startet „Tilda fliegt“ mehrfach, lenkt per Tastatur, prüft Draw-Calls, Konsolenfehler und Speicher und startet zum Vergleich das Jump'n'Run. `--full` spielt bis zum Ergebnisbildschirm.
+
+## TV-Leistung messen
+
+Am TV `docs/spikes/3d-benchmark.html` öffnen (läuft ca. 30 s ohne Eingabe) und danach `tv.html?debug=1` mit „Tilda fliegt“ spielen: unten links stehen FPS und Draw-Calls. Werte in Ticket #6 eintragen. Ziel: ≥ 30 FPS im Schnitt, ≥ 55 FPS ist flüssig. Stellschrauben bei zu wenig FPS: `FLIGHT_VIEW.fogFar` und `FLIGHT.aheadChunks` (Sichtweite), `FLIGHT.obstaclesMax`, interne Auflösung `FLIGHT_VIEW.width/height` (`js/config.js`).
 
 ## Deployment
 

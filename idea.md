@@ -58,6 +58,8 @@ Das System trennt **Sensorik/Steuerung** (Smartphone) und **Darstellung/Spiellog
   * Hindernisse spawnen in zufälligen Intervallen (`75–140` Frames) und bewegen sich mit konstanter Geschwindigkeit nach links.
   * **Kollision:** Setzt im Prototyp `score` auf `0` und leert aktive Hindernisse.
   * **Fallback:** Leertaste (`Space`) löst ebenfalls `triggerJump()` aus.
+* **Spiele als Entitäten** (`js/games/`): Spielauswahl nach der Kopplung (mit Raum-Code). Jedes Spiel deklariert seine Bewegungen, Figur und Musik; pro Spielinstanz legt die Shell ein frisches Canvas an und darf asynchron laden.
+* **„Tilda fliegt“** (`js/games/flight.js`): 3D mit three.js r170 (erst beim Start geladen). Arme ausbreiten (`ARMS_OUT`) und kippen (`STEER`, −1 … +1) lenken ein Flugzeug durch eine Welt aus Abschnitten mit garantiert freiem Korridor; Bäume, Häuser und Brückenpfeiler kosten Leben, Ringe geben +5. Spiellogik rein in `js/flight/`, Darstellung mit einem `InstancedMesh` je Objektart (ca. 20 Draw-Calls), HUD als HTML. Fallback: Pfeil links/rechts.
 
 ### 3.2 Smartphone-Controller (`play.html`)
 
@@ -99,5 +101,6 @@ Die ursprüngliche Frame-Differenz (Pixelzählung oben/unten) löste bei Armwede
 
 1. **Auto-Kalibrierung (2 Sekunden):** Dynamische Messung von `baselineNoise` im Stand, angepasst an Raumlicht und Kamera-Abstand.
 2. ~~**Ducken-Erkennung (`DUCK`)**~~ *(umgesetzt)*: Luft-Hindernisse im Spiel (hängender Balken, nur duckend passierbar) und `js/gestures/duck.js`. Ducken ist ein gehaltener Zustand (Schulterabsenkung mit Hysterese); das Handy wiederholt ihn als Heartbeat, der TV lässt ihn nach 600 ms ohne Auffrischung verfallen.
-3. **Kinder-freundliche UX & Fairness:** Großzügige Hitboxen, Coyote-Time und ein klareres visuelles/akustisches Feedback beim Springen und Punktesammeln.
+3. ~~**Zweites Spiel mit neuer Steuerung**~~ *(umgesetzt, Epic #7)*: „Tilda fliegt“ mit `ARMS_OUT` und `STEER`, eigener Musik „Himmelsflug“ und Soundeffekten (`js/audio/sfx.js`). Offen: Leistungsmessung auf echten TVs (#6, #13) und Feinjustage der Schwellen am echten Aufbau.
+4. **Kinder-freundliche UX & Fairness:** Großzügige Hitboxen, Coyote-Time und ein klareres visuelles/akustisches Feedback beim Springen und Punktesammeln.
 4. **Robustheit:** Automatisches Reconnect-Handling bei kurzzeitigem WLAN-Verlust oder App-Wechsel am Smartphone.
