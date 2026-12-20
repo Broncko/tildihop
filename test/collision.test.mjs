@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME } from '../js/config.js';
-import { playerBox, collides, groundObstacle, overheadObstacle } from '../js/collision.js';
+import { playerBox, collides } from '../js/collision.js';
+import { groundObstacle, overheadObstacle } from '../js/obstacles.js';
 
 const stand = { x: 180, y: GAME.groundY - 72, w: 56, h: 72 };
 const over = overheadObstacle(stand.x, 200); // direkt über der Figur

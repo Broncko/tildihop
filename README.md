@@ -20,6 +20,10 @@ python3 -m http.server 8000
 - `http://localhost:8000/tv.html` im einen Tab, `http://localhost:8000/play.html?room=CODE` im anderen (localhost gilt als sicherer Kontext, die Laptop-Kamera funktioniert).
 - Für echte Handys wird HTTPS benötigt → GitHub-Pages-Deployment nutzen.
 
+## Hindernisse
+
+`js/obstacles.js` enthält alle Hindernis-Arten. **Springen** (am Boden): Block, Stein, Kaktus, Abgrund. **Ducken** (nicht überspringbar): Balken, Vogelschwarm, Flugzeug, Gewitterwolke. Vogelschwarm und Flugzeug fliegen etwas schneller als die Welt. Neue Art = Eintrag in `KINDS`; `npm test` simuliert Sprünge und prüft, dass Springen-Hindernisse in allen Maßen überspringbar und Ducken-Hindernisse nur geduckt passierbar sind.
+
 ## Spielfiguren
 
 Standardfigur ist **Tilda** (`GAME.defaultCharacter` in `js/config.js`). Figuren liegen in `js/characters/` und werden in `js/characters/index.js` registriert. Jede Figur zeichnet sich selbst für alle Bewegungen aus `POSES` (aktuell `run`, `jump`, `duck`); fehlt eine, wirft die Registry einen Fehler und `npm test` schlägt fehl. Wird eine neue Bewegung ins Spiel aufgenommen, kommt sie in `POSES`, und jede Figur muss sie dann implementieren. Eine Figur-Auswahl im Spiel gibt es noch nicht (`listCharacters()` und `createGame(canvas, { character })` sind dafür vorbereitet).

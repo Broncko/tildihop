@@ -1,7 +1,8 @@
 // Spiellogik + Rendering des Auto-Runners (ohne Netzwerk).
 import { GAME } from './config.js';
 import { getCharacter, drawCharacter } from './characters/index.js';
-import { playerBox, collides, groundObstacle, overheadObstacle } from './collision.js';
+import { playerBox, collides } from './collision.js';
+import { spawnObstacle, drawObstacle } from './obstacles.js';
 
 const STEP_MS = 1000 / 60;
 
@@ -18,7 +19,7 @@ export function createGame(canvas, { character: characterId } = {}) {
   let nextSpawnIn = 90;
   let lastJumpAt = -Infinity;
   let duckUntil = 0;     // Ducken aktiv bis (ms, performance.now); Infinity = gehalten (Taste)
-  let lastKind = 'ground';
+  let lastType = 'jump';
   let remoteDuckFrames = 0;
   let flashFrames = 0;   // roter Flash bei Kollision
   let remoteFrames = 0;  // Anzeige „Sprung vom Handy“
@@ -62,15 +63,6 @@ export function createGame(canvas, { character: characterId } = {}) {
   // Geduckt nur am Boden; in der Luft zählt die Steh-Höhe.
   const isDucking = () => player.onGround && performance.now() < duckUntil;
 
-  function spawnObstacle() {
-    if (Math.random() < GAME.overheadChance) {
-      obstacles.push(overheadObstacle(W + 10, randInt(160, 260)));
-      return 'overhead';
-    }
-    obstacles.push(groundObstacle(W + 10, randInt(30, 55), randInt(40, 90)));
-    return 'ground';
-  }
-
   function update() {
     // Spieler-Physik
     player.vy += GAME.gravity;
@@ -84,13 +76,15 @@ export function createGame(canvas, { character: characterId } = {}) {
 
     // Hindernisse
     if (--nextSpawnIn <= 0) {
-      const kind = spawnObstacle();
+      const type = Math.random() < GAME.overheadChance ? 'duck' : 'jump';
+      obstacles.push(spawnObstacle(type, W + 10));
       nextSpawnIn = randInt(GAME.spawnMinFrames, GAME.spawnMaxFrames);
-      if (kind !== lastKind) nextSpawnIn += GAME.typeChangeGapFrames; // landen, dann ducken (oder umgekehrt)
-      lastKind = kind;
+      if (type !== lastType) nextSpawnIn += GAME.typeChangeGapFrames; // landen, dann ducken (oder umgekehrt)
+      lastType = type;
     }
     for (const o of obstacles) {
-      o.x -= GAME.speed;
+      o.x -= GAME.speed + o.speedBonus;
+      o.age++;
       if (!o.passed && o.x + o.w < player.x) {
         o.passed = true;
         score++;
@@ -104,7 +98,7 @@ export function createGame(canvas, { character: characterId } = {}) {
       score = 0;
       obstacles = [];
       nextSpawnIn = 90;
-      lastKind = 'ground';
+      lastType = 'jump';
       flashFrames = 20;
     }
 
@@ -132,23 +126,7 @@ export function createGame(canvas, { character: characterId } = {}) {
     for (let x = -groundOffset; x < W; x += 40) ctx.fillRect(x, GAME.groundY + 40, 20, 8);
 
     // Hindernisse
-    for (const o of obstacles) {
-      if (o.kind === 'overhead') {
-        // hängender Balken: Kette von oben, Warnstreifen an der Unterkante
-        ctx.fillStyle = '#6b4a8a';
-        ctx.fillRect(o.x, o.y, o.w, o.h - 18);
-        const bottom = o.y + o.h - 18;
-        for (let x = o.x, i = 0; x < o.x + o.w; x += 24, i++) {
-          ctx.fillStyle = i % 2 ? '#222' : '#ffd23f';
-          ctx.fillRect(x, bottom, Math.min(24, o.x + o.w - x), 18);
-        }
-        continue;
-      }
-      ctx.fillStyle = '#e8563f';
-      ctx.fillRect(o.x, o.y, o.w, o.h);
-      ctx.fillStyle = '#b83a27';
-      ctx.fillRect(o.x, o.y, o.w, 8);
-    }
+    for (const o of obstacles) drawObstacle(ctx, o, { W, H });
 
     // Spieler: Pose aus dem Spielzustand, Zeichnen übernimmt die Figur
     const ducking = isDucking();

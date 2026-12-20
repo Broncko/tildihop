@@ -16,14 +16,3 @@ export function collides(b, o) {
     b.y + b.h > o.y + s
   );
 }
-
-// Boden-Hindernis: darüber springen.
-export function groundObstacle(x, w, h) {
-  return { kind: 'ground', x, y: GAME.groundY - h, w, h, passed: false };
-}
-
-// Luft-Hindernis: hängt von der Bildoberkante herab (kein Drüberspringen), Unterkante knapp
-// über der geduckten Figur → nur Ducken kommt durch.
-export function overheadObstacle(x, w) {
-  return { kind: 'overhead', x, y: 0, w, h: GAME.groundY - GAME.overheadClearance, passed: false };
-}
