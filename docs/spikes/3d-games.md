@@ -59,6 +59,8 @@ Bewertung: **≥ 30 FPS im Schnitt bei der leichten Szene** ist die Untergrenze,
 
 Alle drei Szenen laufen an der Bildwiederholrate (60 Hz) und damit deutlich über der Freigabe-Schwelle. „Tilda fliegt“ braucht mit ca. 23 Draw-Calls weniger als die mittlere Szene (102 Objekte); das Leistungsbudget hat also Reserve. Weitere Geräte (Samsung, LG, Chromecast) sind ungemessen.
 
+**Nach der Grafik-Überarbeitung (#16, 20.12.2026):** „Tilda fliegt“ mit `?quality=high` (Kantenglättung, Wolken, Partikel, ca. 35 Draw-Calls) läuft auf demselben Gerät mit **48–50 FPS** und wirkt flüssig. Das liegt unter dem ursprünglichen Ziel von 55 FPS; der Product Owner hat entschieden, die hohe Stufe trotzdem als Standard zu behalten. Die automatische Rückstufung (unter 45 FPS) bleibt als Sicherung für schwächere Geräte.
+
 ## Nebenbefund: Kompatibilität des bestehenden TV-Codes
 
 `js/gestures/types.js` und `js/games/index.js` nutzen `Object.hasOwn` (Chromium ≥ 93). Auf LG webOS 2021/2022 (Chromium 79/87) und älteren Samsung-Modellen läuft das **heutige 2D-Spiel** deshalb nicht. Das ist unabhängig von 3D und mit `Object.prototype.hasOwnProperty.call` schnell behoben.
