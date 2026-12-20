@@ -23,6 +23,43 @@ export const GAME = {
   typeChangeGapFrames: 25, // Extra-Abstand beim Wechsel Boden/Luft (landen, dann ducken)
 };
 
+// "Tilda fliegt": reine Spiellogik (js/flight/). Einheiten: Weltmeter; x = seitlich (+ = rechts),
+// z = Flugrichtung. Die Flughöhe ist konstant, Kollision läuft daher in der Draufsicht.
+export const FLIGHT = {
+  dt: 1 / 60, // fester Zeitschritt
+  maxFrameMs: 250, // längere Pausen (Tab im Hintergrund) werden nicht nachgeholt
+  chunkLength: 60, // Länge eines Abschnitts
+  aheadChunks: 4, // so viele Abschnitte vor dem aktuellen sind sichtbar/erzeugt
+  behindChunks: 1, // … und so viele dahinter (bis hinter der Kamera)
+  laneHalfWidth: 36, // Flugbahn: x ∈ [−36, +36]
+  lateralSpeed: 30, // seitliche Geschwindigkeit bei STEER = ±1 (m/s)
+  steerTimeoutMs: 500, // ohne neue STEER-Nachricht läuft der Wert danach auf 0 aus
+  maxRoll: 0.6, // Rollwinkel bei STEER = ±1 (rad), + = rechter Flügel unten
+  rollSmooth: 8, // Nachführung des Rollwinkels (1/s)
+  speedStart: 24, // Vorwärtstempo (m/s)
+  speedMax: 40,
+  speedAccel: 0.25, // m/s je Sekunde
+  planeRadius: 1.2, // Trefferradius des Flugzeugs (Spannweite ca. 3, kinderfreundlich kleiner)
+  tolerance: 0.3, // Hindernisse zählen um so viel kleiner
+  lives: 3,
+  invulnerableMs: 1500,
+  ringScore: 5,
+  chunkScore: 1,
+  ringRadius: 4, // Ring zählt, wenn |x_Flugzeug − x_Ring| ≤ Radius beim Durchflug
+  corridorHalf: 5, // freier Korridor: Breite 10 (Flugzeugbreite 3 + Reserve)
+  corridorMaxShift: 10, // größte Verschiebung der Korridormitte je Abschnitt
+  safeMargin: 10, // Pufferstreifen am Anfang/Ende jedes Abschnitts ohne Hindernisse
+  obstaclesBase: 3, // Hindernisse je Abschnitt, steigt mit der Strecke
+  obstaclesMax: 7,
+  obstaclesEvery: 8, // alle so viele Abschnitte ein Hindernis mehr
+  ringChance: 0.6,
+  ringMaxOffset: 10, // Ring höchstens so weit neben der Korridormitte
+  bridgeChance: 0.2,
+  treeRadius: 1.6,
+  houseHalf: 3,
+  pillarHalf: 1.2,
+};
+
 // Pose-Tracking (MediaPipe Tasks Vision, feste Versionen).
 export const POSE = {
   visionBundle: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs',
