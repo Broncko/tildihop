@@ -11,8 +11,12 @@ export function createGestureEngine(detectors, onEvent) {
         if (evt) onEvent(evt);
       }
     },
+    // Detektoren dürfen beim Zurücksetzen ein Abschluss-Event liefern (z. B. DUCK active:false).
     reset() {
-      for (const d of detectors) d.reset();
+      for (const d of detectors) {
+        const evt = d.reset();
+        if (evt) onEvent(evt);
+      }
     },
   };
 }

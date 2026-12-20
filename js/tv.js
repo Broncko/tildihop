@@ -16,7 +16,13 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     game.triggerJump('local');
+  } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+    e.preventDefault();
+    game.setDuck(true, 'local');
   }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') game.setDuck(false, 'local');
 });
 overlay.addEventListener('click', () => overlay.classList.add('hidden'));
 
@@ -41,7 +47,10 @@ function showPairing(room) {
 }
 
 // Gesten-Events vom Smartphone → Spielaktionen. Neue Bewegung = neuer Eintrag.
-const EVENT_HANDLERS = new Map([['JUMP', () => game.triggerJump('remote')]]);
+const EVENT_HANDLERS = new Map([
+  ['JUMP', () => game.triggerJump('remote')],
+  ['DUCK', (msg) => game.setDuck(msg.active === true, 'remote')],
+]);
 
 function handleConnection(conn) {
   if (activeConn && activeConn !== conn) activeConn.close();
@@ -57,6 +66,7 @@ function handleConnection(conn) {
   conn.on('close', () => {
     if (activeConn !== conn) return;
     activeConn = null;
+    game.setDuck(false, 'remote'); // sonst bliebe die Figur bis zum Timeout geduckt
     overlay.classList.remove('hidden');
     setStatus('Verbindung getrennt – bitte erneut scannen');
   });

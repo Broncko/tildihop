@@ -98,6 +98,6 @@ Die ursprüngliche Frame-Differenz (Pixelzählung oben/unten) löste bei Armwede
 ## 6. Geplante Ausbaustufen (Roadmap)
 
 1. **Auto-Kalibrierung (2 Sekunden):** Dynamische Messung von `baselineNoise` im Stand, angepasst an Raumlicht und Kamera-Abstand.
-2. **Ducken-Erkennung (`DUCK`):** Einführung von Luft-Hindernissen im TV-Spiel sowie Erweiterung der Motion-Detection (oder Wechsel auf **MediaPipe Pose** im Browser für robuste Hüft-/Schulter-Y-Werte).
+2. ~~**Ducken-Erkennung (`DUCK`)**~~ *(umgesetzt)*: Luft-Hindernisse im Spiel (hängender Balken, nur duckend passierbar) und `js/gestures/duck.js`. Ducken ist ein gehaltener Zustand (Schulterabsenkung mit Hysterese); das Handy wiederholt ihn als Heartbeat, der TV lässt ihn nach 600 ms ohne Auffrischung verfallen.
 3. **Kinder-freundliche UX & Fairness:** Großzügige Hitboxen, Coyote-Time und ein klareres visuelles/akustisches Feedback beim Springen und Punktesammeln.
 4. **Robustheit:** Automatisches Reconnect-Handling bei kurzzeitigem WLAN-Verlust oder App-Wechsel am Smartphone.

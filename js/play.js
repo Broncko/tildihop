@@ -4,6 +4,7 @@ import { createPoseTracker } from './pose/tracker.js';
 import { createFeatureExtractor } from './pose/features.js';
 import { createGestureEngine } from './gestures/index.js';
 import { createJumpDetector } from './gestures/jump.js';
+import { createDuckDetector } from './gestures/duck.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -11,6 +12,8 @@ const jumpOpts = {
   minLift: parseFloat(params.get('lift')) || GESTURES.JUMP.minLift,
   minVel: parseFloat(params.get('vel')) || GESTURES.JUMP.minVel,
 };
+const duckEnter = parseFloat(params.get('duck')) || GESTURES.DUCK.enterDepth;
+const duckOpts = { enterDepth: duckEnter, exitDepth: duckEnter * (GESTURES.DUCK.exitDepth / GESTURES.DUCK.enterDepth) };
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -113,9 +116,11 @@ function setPoseStatus(text) {
 }
 
 // Neue Bewegung = Detektor hier ergänzen (siehe js/gestures/).
-const engine = createGestureEngine([createJumpDetector(jumpOpts)], sendEvent);
+const jumpDetector = createJumpDetector(jumpOpts);
+const duckDetector = createDuckDetector(duckOpts);
+const engine = createGestureEngine([jumpDetector, duckDetector], sendEvent);
 let features = createFeatureExtractor({ aspect: 3 / 4 });
-const jumpCfg = engine.detectors[0].cfg;
+const jumpCfg = jumpDetector.cfg;
 
 const tracker = createPoseTracker(video, {
   onPose(landmarks, tMs) {
@@ -132,7 +137,7 @@ const tracker = createPoseTracker(video, {
     } else if (!f.hipsOk) {
       setPoseStatus('Körper nicht erkannt – weiter weg stellen oder ins Bild treten.');
     } else {
-      setPoseStatus('Bereit – spring!');
+      setPoseStatus('Bereit – spring oder duck dich!');
     }
 
     const lift = f.valid ? Math.max(0, f.hipLift) : 0;
@@ -141,7 +146,8 @@ const tracker = createPoseTracker(video, {
       const n = (v) => (v == null ? '  – ' : v.toFixed(2).padStart(5));
       debugEl.textContent =
         `lift ${n(f.hipLift)} (min ${jumpCfg.minLift})  vel ${n(f.hipVel)} (min ${jumpCfg.minVel})\n` +
-        `schulter ${n(f.shoulderLift)}  torso ${n(f.torso)}  fps ${fps}  ${tracker.delegate}\n${cameraInfo}`;
+        `schulter ${n(f.shoulderLift)} (duck ab -${duckEnter})  duck ${duckDetector.active ? 'JA' : 'nein'}\n` +
+        `torso ${n(f.torsoRef)}  fps ${fps}  ${tracker.delegate}\n${cameraInfo}`;
       drawSkeleton(landmarks);
     }
   },

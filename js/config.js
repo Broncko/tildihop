@@ -15,6 +15,11 @@ export const GAME = {
   spawnMinFrames: 75,
   spawnMaxFrames: 140,
   hitboxShrink: 8, // px pro Seite, kinderfreundlich
+  duckHeight: 40, // Höhe der geduckten Figur (stehend: 72)
+  duckTimeoutMs: 600, // Remote-Ducken endet ohne Auffrischung (verlorenes "aufgestanden"-Paket)
+  overheadChance: 0.35, // Anteil der Hindernisse, unter denen man durchducken muss
+  overheadClearance: 50, // Abstand Unterkante Luft-Hindernis zum Boden (px)
+  typeChangeGapFrames: 25, // Extra-Abstand beim Wechsel Boden/Luft (landen, dann ducken)
 };
 
 // Pose-Tracking (MediaPipe Tasks Vision, feste Versionen).
@@ -31,7 +36,9 @@ export const POSE = {
   baselineBand: 0.15, // nur innerhalb ±Torso-Längen um die Grundhöhe nachführen
   baselineMaxVel: 0.5, // … und nur bei ruhiger Hüfte (Torso-Längen/s)
   rebaseUpMs: 1000, // Hüfte ruhig deutlich über der Grundhöhe (Schritt zurück) → neue Grundhöhe
-  rebaseDownMs: 3000, // … deutlich darunter (Schritt vor); länger, da Hocke später Ducken sein kann
+  rebaseDownMs: 3000, // … flach darunter (Schritt vor, bis rebaseShallow)
+  rebaseShallow: 0.35, // tiefer als das = Ducken/Bücken, wird nicht als neue Grundhöhe übernommen
+  rebaseDeepMs: 15000, // Sicherung: auch ein sehr langes Ducken wird irgendwann neue Grundhöhe
   rebaseMaxVel: 0.8, // "ruhig" für diese Neu-Kalibrierung (verträgt Landmarken-Zittern)
 };
 
@@ -44,6 +51,15 @@ export const GESTURES = {
     shoulderFactor: 0.5, // Schultern müssen mindestens so viel mitsteigen (Anteil von minLift)
     rearmLift: 0.08, // erst darunter wieder scharf (Landung)
     maxAirMs: 1200, // Sicherung: danach wieder scharf
+  },
+  // Ducken ist ein gehaltener Zustand: Schultern sinken unter die Stehhöhe (Hocke oder Bücken).
+  DUCK: {
+    enterDepth: 0.35, // Schulterabsenkung (Torso-Längen) zum Einrasten
+    exitDepth: 0.18, // erst darunter wieder aufgestanden (Hysterese)
+    enterHoldMs: 150, // so lange gehalten (trennt Ducken vom Absprung-Einsinken)
+    exitHoldMs: 100,
+    heartbeatMs: 200, // Zustand wird wiederholt (Kanal ist unzuverlässig)
+    releaseLostMs: 500, // Körper weg: Zustand so lange halten, dann loslassen
   },
 };
 

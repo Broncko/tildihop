@@ -9,7 +9,7 @@ Backendfreies Browser-Jump'n'Run für Kinder: Das Spiel läuft auf dem Fernseher
 3. Am Handy **„Kamera & Kalibrierung starten“** tippen und Kamera erlauben.
 4. Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen, sodass der ganze Körper zu sehen ist – und springen!
 
-Am TV springt die Figur auch per **Leertaste**. „Test-Sprung senden“ am Handy prüft die Verbindung ohne Kamera.
+Am TV springt die Figur auch per **Leertaste**, geduckt wird mit **Pfeil runter** (gedrückt halten). „Test-Sprung senden“ am Handy prüft die Verbindung ohne Kamera.
 
 ## Lokal testen
 
@@ -22,7 +22,7 @@ python3 -m http.server 8000
 
 ## Bewegungserkennung
 
-Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
+Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse) und **Ducken** (Hocke oder Bücken, für die hängenden Balken). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
 
 Beim Start kurz ruhig hinstellen (ca. 1 s Kalibrierung der Stehhöhe). Sichtbar sein müssen mindestens Schultern und Hüfte.
 
@@ -33,6 +33,7 @@ Beim Start kurz ruhig hinstellen (ca. 1 s Kalibrierung der Stehhöhe). Sichtbar 
 | `debug=1` | zeigt Messwerte, FPS und Skelett über der Vorschau | aus |
 | `lift=0.2` | Hüfte muss so viele Torso-Längen über die Stehhöhe steigen | `0.2` |
 | `vel=1.5` | nötige Aufwärtsgeschwindigkeit (Torso-Längen/s) | `1.5` |
+| `duck=0.35` | Schulterabsenkung (Torso-Längen), ab der geduckt gilt | `0.35` |
 
 Beispiel: `play.html?room=A7K9&debug=1&lift=0.15`
 
