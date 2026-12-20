@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tildihop – 3D-Benchmark (Spike #5)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 22px system-ui, sans-serif; overflow: hidden; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #panel { position: fixed; left: 16px; top: 16px; background: rgba(0,0,0,.72); padding: 14px 18px; border-radius: 12px; max-width: 70vw; white-space: pre-wrap; line-height: 1.35; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="panel">Starte…</div>
+  <!-- Misst Ladezeit von three.js und die Bildrate dreier Szenen (leicht/mittel/schwer) auf dem
+       Zielgerät (TV-Browser). Ergebnis bleibt am Ende auf dem Bildschirm stehen. Kein Backend,
+       Abhängigkeit nur three.js (feste Version) vom CDN. Siehe docs/spikes/3d-games.md. -->
+  <script type="module">
+    const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+    const SCENES = [
+      { name: 'leicht', obstacles: 24, extra: 0, ms: 8000 },
+      { name: 'mittel', obstacles: 60, extra: 40, ms: 8000 },
+      { name: 'schwer', obstacles: 120, extra: 160, ms: 8000 },
+    ];
+    const panel = document.getElementById('panel');
+    const lines = [];
+    const show = (l) => { if (l) lines.push(l); panel.textContent = lines.join('\n'); };
+    window.addEventListener('error', (e) => show('FEHLER: ' + e.message));
+    window.addEventListener('unhandledrejection', (e) => show('FEHLER: ' + (e.reason && e.reason.message || e.reason)));
+
+    show('Browser: ' + navigator.userAgent);
+    const t0 = performance.now();
+    const THREE = await import(THREE_URL);
+    show(`three.js geladen: ${Math.round(performance.now() - t0)} ms (Kaltstart ohne Cache, danach deutlich schneller)`);
+
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    show(`WebGL${renderer.capabilities.isWebGL2 ? '2' : '1'}, GPU: ${dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unbekannt'}`);
+    show(`Auflösung: ${innerWidth}×${innerHeight}`);
+
+    function build(cfg) {
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x9fdcff);
+      scene.fog = new THREE.Fog(0x9fdcff, 30, 90);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x88aa66, 1.1));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(5, 10, 6); scene.add(sun);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 12), new THREE.MeshLambertMaterial({ color: 0x5cb85c }));
+      ground.rotation.x = -Math.PI / 2; scene.add(ground);
+      const mats = [0xe8563f, 0x8a8f98, 0x3c9a4a].map((c) => new THREE.MeshLambertMaterial({ color: c }));
+      const moving = [];
+      for (let i = 0; i < cfg.obstacles; i++) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1 + Math.random(), 1 + Math.random() * 2, 1), mats[i % 3]);
+        m.position.set(8 + i * 3, 0.8, (i % 3 - 1) * 1.5); scene.add(m); moving.push(m);
+      }
+      for (let i = 0; i < cfg.extra; i++) { // zusätzliche Kulisse (Bäume/Wolken-Ersatz)
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.8 + Math.random(), 24, 16), mats[i % 3]);
+        m.position.set(-5 + i * 2.5, 2 + Math.random() * 4, -4 - Math.random() * 6); scene.add(m); moving.push(m);
+      }
+      const hero = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1, 4, 12), new THREE.MeshLambertMaterial({ color: 0xff7eb6 })); body.position.y = 1;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffd9b8 })); head.position.y = 2.2;
+      hero.add(body, head); scene.add(hero);
+      const cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+      cam.position.set(-4, 4, 8); cam.lookAt(6, 1, 0);
+      return { scene, cam, hero, moving };
+    }
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    function run(cfg) {
+      return new Promise((resolve) => {
+        const s = build(cfg);
+        renderer.setSize(innerWidth, innerHeight, false);
+        s.cam.aspect = innerWidth / innerHeight; s.cam.updateProjectionMatrix();
+        const deltas = [];
+        let last = performance.now(); const start = last; let i = 0;
+        const frame = (now) => {
+          deltas.push(now - last); last = now; i++;
+          s.moving.forEach((m) => { m.position.x -= 0.12; if (m.position.x < -10) m.position.x += 400; });
+          s.hero.position.y = Math.abs(Math.sin(i * 0.08)) * 0.6;
+          renderer.render(s.scene, s.cam);
+          if (now - start < cfg.ms) requestAnimationFrame(frame);
+          else { renderer.info.reset(); resolve({ deltas: deltas.slice(5), calls: renderer.info.render.calls }); }
+        };
+        requestAnimationFrame(frame);
+      });
+    }
+
+    for (const cfg of SCENES) {
+      show(`\nSzene "${cfg.name}" läuft ${cfg.ms / 1000} s …`);
+      const { deltas } = await run(cfg);
+      const sorted = [...deltas].sort((a, b) => a - b);
+      const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+      const p95 = sorted[Math.floor(sorted.length * 0.95)];
+      const slow = deltas.filter((d) => d > 1000 / 30).length;
+      lines.pop();
+      show(`Szene "${cfg.name}" (${cfg.obstacles + cfg.extra + 2} Objekte): ${(1000 / avg).toFixed(1)} FPS im Schnitt, 95 % der Frames ≤ ${p95.toFixed(1)} ms, ${slow} von ${deltas.length} Frames langsamer als 30 FPS`);
+      await sleep(300);
+    }
+    show('\nFertig. Bewertung: ≥ 30 FPS im Schnitt und wenige langsame Frames = brauchbar, ≥ 55 FPS = flüssig.');
+    document.body.setAttribute('data-done', '1');
+  </script>
+</body>
+</html>
