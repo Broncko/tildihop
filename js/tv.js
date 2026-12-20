@@ -1,30 +1,85 @@
-// TV: Raum erzeugen, QR anzeigen, PeerJS-Host, Tastatur-Fallback.
+// TV: Raum erzeugen, QR anzeigen, PeerJS-Host, Spielauswahl, Tastatur-Fallback.
+// Zustände: Kopplung (QR) → Spielauswahl → Spiel. Bewegungen vom Handy und von der Tastatur
+// laufen über dieselbe Schnittstelle (dispatch) ins laufende Spiel.
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
 import { ROOM_ALPHABET, ROOM_LENGTH, roomToPeerId } from './config.js';
-import { createGame } from './game.js';
+import { isGestureType } from './gestures/types.js';
+import { listGames, getGame } from './games/index.js';
+import { createGameMenu } from './menu.js';
+import { createMusicPlayer } from './audio/music.js';
 
-const game = createGame(document.getElementById('game'));
-const overlay = document.getElementById('overlay');
+const canvas = document.getElementById('game');
+const overlay = document.getElementById('overlay'); // Kopplung (QR)
 const qrCanvas = document.getElementById('qr');
 const roomEl = document.getElementById('room-code');
 const urlEl = document.getElementById('room-url');
 const statusEl = document.getElementById('status');
 
 let activeConn = null;
+let current = null; // { def, instance } des laufenden Spiels
+let music = null; // wird erst in einer Nutzeraktion (Spielstart) erzeugt, Autoplay-Regeln
+
+const menu = createGameMenu({
+  root: document.getElementById('menu'),
+  list: document.getElementById('game-list'),
+  games: listGames(),
+  onSelect: startGame,
+});
+
+// ---------- Spielablauf ----------
+
+function startGame(id) {
+  const def = getGame(id);
+  if (current) current.instance.destroy();
+  if (!music) music = createMusicPlayer(); // Klick/Enter der Auswahl ist die nötige Nutzeraktion
+  menu.hide();
+  current = { def, instance: def.create(canvas, { music }) };
+}
+
+function leaveGame() {
+  if (current) current.instance.destroy();
+  current = null;
+  menu.show();
+}
+
+// Bewegung ins laufende Spiel geben (nur verstandene Bewegungen, nur bekannte Typen).
+function dispatch(evt, source) {
+  if (!current || !evt || !isGestureType(evt.type)) return;
+  if (!current.def.gestures.includes(evt.type)) return;
+  current.instance.handleGesture(evt, source);
+}
+
+function showMenuOrResume() {
+  if (current) current.instance.setPaused(false);
+  else menu.show();
+}
+
+// ---------- Tastatur (Fallback ohne Handy) ----------
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space') {
+  if (e.code === 'KeyM') {
+    if (music) music.toggleMuted();
+  } else if (!current || menu.isOpen) {
+    return; // in der Auswahl gelten nur Menütasten
+  } else if (e.code === 'Escape') {
+    leaveGame();
+  } else if (e.code === 'Space') {
     e.preventDefault();
-    game.triggerJump('local');
+    dispatch({ type: 'JUMP' }, 'local');
   } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
     e.preventDefault();
-    game.setDuck(true, 'local');
+    dispatch({ type: 'DUCK', active: true }, 'local');
   }
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'ArrowDown' || e.code === 'KeyS') game.setDuck(false, 'local');
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') dispatch({ type: 'DUCK', active: false }, 'local');
 });
-overlay.addEventListener('click', () => overlay.classList.add('hidden'));
+
+// Klick auf den Kopplungs-Hinweis: ohne Handy weiterspielen (Tastatur).
+overlay.addEventListener('click', () => {
+  overlay.classList.add('hidden');
+  showMenuOrResume();
+});
 
 function randomRoom() {
   let s = '';
@@ -46,27 +101,26 @@ function showPairing(room) {
   });
 }
 
-// Gesten-Events vom Smartphone → Spielaktionen. Neue Bewegung = neuer Eintrag.
-const EVENT_HANDLERS = new Map([
-  ['JUMP', () => game.triggerJump('remote')],
-  ['DUCK', (msg) => game.setDuck(msg.active === true, 'remote')],
-]);
-
 function handleConnection(conn) {
   if (activeConn && activeConn !== conn) activeConn.close();
   activeConn = conn;
   conn.on('open', () => {
     overlay.classList.add('hidden');
     setStatus('Verbunden');
+    showMenuOrResume();
   });
   conn.on('data', (msg) => {
-    const handler = msg && typeof msg.type === 'string' ? EVENT_HANDLERS.get(msg.type) : null;
-    if (handler) handler(msg);
+    if (msg && typeof msg.type === 'string') dispatch(msg, 'remote');
   });
   conn.on('close', () => {
     if (activeConn !== conn) return;
     activeConn = null;
-    game.setDuck(false, 'remote'); // sonst bliebe die Figur bis zum Timeout geduckt
+    // Spiel anhalten (Musik pausiert mit); Ducken-Zustand zurücksetzen.
+    if (current) {
+      dispatch({ type: 'DUCK', active: false }, 'remote');
+      current.instance.setPaused(true);
+    }
+    menu.hide();
     overlay.classList.remove('hidden');
     setStatus('Verbindung getrennt – bitte erneut scannen');
   });

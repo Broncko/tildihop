@@ -38,6 +38,10 @@ export function createGame(canvas, { character: characterId } = {}) {
   window.addEventListener('resize', resize);
   resize();
 
+  let paused = false;
+  let destroyed = false;
+  let rafId = null;
+
   function randInt(min, max) {
     return min + Math.floor(Math.random() * (max - min + 1));
   }
@@ -165,16 +169,32 @@ export function createGame(canvas, { character: characterId } = {}) {
   let last = performance.now();
   let acc = 0;
   function loop(now) {
-    acc += Math.min(now - last, 250); // nach Tab-Wechsel nicht nachholen
+    if (destroyed) return;
+    // Pause: Bild bleibt stehen, Zeit wird nicht nachgeholt.
+    acc += paused ? 0 : Math.min(now - last, 250); // nach Tab-Wechsel nicht nachholen
     last = now;
     while (acc >= STEP_MS) {
       update();
       acc -= STEP_MS;
     }
     draw();
-    requestAnimationFrame(loop);
+    rafId = requestAnimationFrame(loop);
   }
-  requestAnimationFrame(loop);
+  rafId = requestAnimationFrame(loop);
 
-  return { triggerJump, setDuck };
+  return {
+    triggerJump,
+    setDuck,
+    setPaused(p) {
+      paused = !!p;
+      if (paused) duckUntil = 0;
+    },
+    destroy() {
+      destroyed = true;
+      if (rafId != null) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    },
+  };
 }

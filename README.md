@@ -20,6 +20,16 @@ python3 -m http.server 8000
 - `http://localhost:8000/tv.html` im einen Tab, `http://localhost:8000/play.html?room=CODE` im anderen (localhost gilt als sicherer Kontext, die Laptop-Kamera funktioniert).
 - Für echte Handys wird HTTPS benötigt → GitHub-Pages-Deployment nutzen.
 
+## Spiele
+
+Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Bewegungen (`gestures`), untergeordnete Ressourcen (`defaultCharacter`, `music`) und `create(canvas, env)`. Alle Spiele teilen das Bewegungs-Vokabular aus `js/gestures/types.js` (`JUMP`, `DUCK`); ein Spiel ignoriert Bewegungen, die es nicht deklariert. Instanzen haben dieselbe Schnittstelle: `handleGesture(evt, source)`, `setPaused(bool)`, `destroy()`. Neues Spiel = Datei in `js/games/` + Eintrag in `js/games/index.js`; die Registry prüft Bewegungen, Figur und Musik.
+
+Ablauf am TV: QR-Code scannen → **Spielauswahl** (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
+
+## Musik
+
+Die Spielmusik wird live per WebAudio synthetisiert (`js/audio/`, Stücke als Daten in `tracks.js`, keine Audiodateien). Sie startet erst mit dem Spielstart (der Klick bzw. Enter in der Spielauswahl erfüllt die Autoplay-Regeln der Browser) und läuft in Schleife. `M` schaltet den Ton an/aus.
+
 ## Hindernisse
 
 `js/obstacles.js` enthält alle Hindernis-Arten. **Springen** (am Boden): Block, Stein, Kaktus, Abgrund. **Ducken** (nicht überspringbar): Balken, Vogelschwarm, Flugzeug, Gewitterwolke. Vogelschwarm und Flugzeug fliegen etwas schneller als die Welt. Neue Art = Eintrag in `KINDS`; `npm test` simuliert Sprünge und prüft, dass Springen-Hindernisse in allen Maßen überspringbar und Ducken-Hindernisse nur geduckt passierbar sind.

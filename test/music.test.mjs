@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMusicPlayer, midiToFreq } from '../js/audio/music.js';
+import { TRACKS } from '../js/audio/tracks.js';
+
+// Fake-AudioContext: zählt erzeugte Knoten und gestartete Töne, Zeit wird von Hand vorgestellt.
+function fakeAudio() {
+  const log = { contexts: 0, started: [], masters: [], suspended: 0, resumed: 0 };
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const ctx = {
+    currentTime: 0,
+    sampleRate: 8000,
+    destination: {},
+    createGain() {
+      const g = { gain: param(), connected: true, connect() {}, disconnect() { this.connected = false; } };
+      log.masters.push(g);
+      return g;
+    },
+    createOscillator() {
+      const o = { type: '', frequency: param(), connect() {}, start(t) { log.started.push({ kind: 'osc', type: o.type, t }); }, stop() {} };
+      return o;
+    },
+    createBufferSource() { return { connect() {}, start(t) { log.started.push({ kind: 'noise', t }); }, stop() {} }; },
+    createBiquadFilter() { return { type: '', frequency: { value: 0 }, connect() {} }; },
+    createBuffer(_, len) { return { getChannelData: () => new Float32Array(len) }; },
+    suspend() { log.suspended++; },
+    resume() { log.resumed++; },
+  };
+  return { ctx, log, createContext: () => { log.contexts++; return ctx; } };
+}
+
+test('Stücke: Raster, Tonhöhen und Tempo sind gültig', () => {
+  for (const [id, t] of Object.entries(TRACKS)) {
+    assert.equal(t.lead.length, t.steps, `${id} lead`);
+    assert.equal(t.bass.length, t.steps, `${id} bass`);
+    assert.equal(t.drums.length, t.steps, `${id} drums`);
+    for (const n of [...t.lead, ...t.bass].filter((n) => n != null)) {
+      assert.ok(Number.isInteger(n) && n >= 24 && n <= 96, `${id}: MIDI ${n}`);
+    }
+    assert.ok(t.bpm >= 120 && t.bpm <= 180, `${id}: bpm ${t.bpm} nicht flott genug`);
+    assert.ok(t.lead.filter((n) => n != null).length >= t.steps / 3, 'Melodie nicht zu dünn');
+  }
+  assert.ok(Math.abs(midiToFreq(69) - 440) < 1e-9);
+});
+
+test('vor play() ist nichts zu hören: kein AudioContext, keine Töne', () => {
+  const a = fakeAudio();
+  const m = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  m.tick();
+  assert.equal(a.log.contexts, 0);
+  assert.equal(a.log.started.length, 0);
+  assert.equal(m.playing, false);
+});
+
+test('play() plant Töne voraus, die Schleife läuft nahtlos weiter', () => {
+  const a = fakeAudio();
+  const m = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  m.play('adventure');
+  assert.equal(a.log.contexts, 1);
+  assert.ok(a.log.started.length > 0, 'direkt nach play() sind Töne eingeplant');
+  const first = a.log.started.length;
+  // 20 Sekunden vorspulen: ca. 20 s / (60/152/4 s) ≈ 200 Schritte → mehr als ein Durchlauf (64)
+  for (let t = 0; t < 20; t += 0.05) { a.ctx.currentTime = t; m.tick(); }
+  assert.ok(a.log.started.length > first * 20, `nur ${a.log.started.length} Töne`);
+  const times = a.log.started.map((s) => s.t);
+  assert.ok(times.every((t) => t >= 0), 'keine Töne in der Vergangenheit eingeplant');
+  assert.ok(a.log.started.some((s) => s.type === 'square') && a.log.started.some((s) => s.type === 'triangle'));
+  assert.ok(a.log.started.some((s) => s.kind === 'noise'), 'Schlagzeug vorhanden');
+});
+
+test('pause() hält Planung an und suspendiert, resume() setzt fort, stop() trennt', () => {
+  const a = fakeAudio();
+  const m = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  m.play('adventure');
+  m.pause();
+  assert.equal(a.log.suspended, 1);
+  const n = a.log.started.length;
+  a.ctx.currentTime = 5; m.tick();
+  assert.equal(a.log.started.length, n, 'pausiert: nichts Neues');
+  m.resume();
+  a.ctx.currentTime = 5.1; m.tick();
+  assert.ok(a.log.started.length > n, 'läuft weiter');
+  const master = a.log.masters[0];
+  m.stop();
+  assert.equal(master.connected, false, 'bereits eingeplante Töne verstummen');
+  assert.equal(m.playing, false);
+  const n2 = a.log.started.length;
+  a.ctx.currentTime = 9; m.tick();
+  assert.equal(a.log.started.length, n2);
+});
+
+test('Stumm schalten setzt die Lautstärke auf 0 und wieder zurück', () => {
+  const a = fakeAudio();
+  const m = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  m.play('adventure');
+  const master = a.log.masters[0];
+  assert.ok(master.gain.value > 0);
+  assert.equal(m.toggleMuted(), true);
+  assert.equal(master.gain.value, 0);
+  m.toggleMuted();
+  assert.ok(master.gain.value > 0);
+});
+
+test('unbekannter Titel wirft', () => {
+  const m = createMusicPlayer({ createContext: fakeAudio().createContext, autoTick: false });
+  assert.throws(() => m.play('gibt-es-nicht'), /Unbekannter/);
+});
