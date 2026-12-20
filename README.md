@@ -22,7 +22,7 @@ python3 -m http.server 8000
 
 ## Spiele
 
-Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Bewegungen (`gestures`), untergeordnete Ressourcen (`defaultCharacter`, `music`) und `create(canvas, env)`. Alle Spiele teilen das Bewegungs-Vokabular aus `js/gestures/types.js` (`JUMP`, `DUCK`); ein Spiel ignoriert Bewegungen, die es nicht deklariert. Instanzen haben dieselbe Schnittstelle: `handleGesture(evt, source)`, `setPaused(bool)`, `destroy()`. Neues Spiel = Datei in `js/games/` + Eintrag in `js/games/index.js`; die Registry prüft Bewegungen, Figur und Musik.
+Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Bewegungen (`gestures`), untergeordnete Ressourcen (`defaultCharacter`, `music`) und `create(canvas, env)`. Alle Spiele teilen das Bewegungs-Vokabular aus `js/gestures/types.js` (`JUMP`, `DUCK`, `ARMS_OUT`, `STEER`); ein Spiel ignoriert Bewegungen, die es nicht deklariert. Instanzen haben dieselbe Schnittstelle: `handleGesture(evt, source)`, `setPaused(bool)`, `destroy()`. Neues Spiel = Datei in `js/games/` + Eintrag in `js/games/index.js`; die Registry prüft Bewegungen, Figur und Musik.
 
 Ablauf am TV: QR-Code scannen → **Spielauswahl** (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
 
@@ -40,7 +40,7 @@ Standardfigur ist **Tilda** (`GAME.defaultCharacter` in `js/config.js`). Figuren
 
 ## Bewegungserkennung
 
-Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse) und **Ducken** (Hocke oder Bücken, für die hängenden Balken). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
+Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse), **Ducken** (Hocke oder Bücken, für die hängenden Balken), **Arme ausbreiten** (`ARMS_OUT`, Handgelenke oder ersatzweise Ellbogen seitlich auf Schulterhöhe) und **Kippen** (`STEER`, stufenlos −1 … +1, + = das Kind kippt zu seiner rechten Seite; nur bei ausgebreiteten Armen, sonst 0). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`, `{ type: 'ARMS_OUT', active }`, `{ type: 'STEER', value }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
 
 Beim Start kurz ruhig hinstellen (ca. 1 s Kalibrierung der Stehhöhe). Sichtbar sein müssen mindestens Schultern und Hüfte.
 
@@ -49,9 +49,12 @@ Beim Start kurz ruhig hinstellen (ca. 1 s Kalibrierung der Stehhöhe). Sichtbar 
 | Parameter | Bedeutung | Standard |
 | :--- | :--- | :--- |
 | `debug=1` | zeigt Messwerte, FPS und Skelett über der Vorschau | aus |
-| `lift=0.2` | Hüfte muss so viele Torso-Längen über die Stehhöhe steigen | `0.2` |
+| `lift=0.15` | Hüfte muss so viele Torso-Längen über die Stehhöhe steigen | `0.15` |
 | `vel=1.5` | nötige Aufwärtsgeschwindigkeit (Torso-Längen/s) | `1.5` |
 | `duck=0.35` | Schulterabsenkung (Torso-Längen), ab der geduckt gilt | `0.35` |
+| `arms=0.6` | so weit (Torso-Längen) müssen beide Arme seitlich außerhalb der Schultern liegen (Arme ausbreiten) | `0.6` |
+| `tiltmax=30` | Neigung in Grad, ab der voll gelenkt wird (Kippen) | `30` |
+| `tiltdead=5` | Totzone der Neigung in Grad (darunter geradeaus) | `5` |
 
 Beispiel: `play.html?room=A7K9&debug=1&lift=0.15`
 

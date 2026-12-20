@@ -41,6 +41,9 @@ export const POSE = {
   rebaseShallow: 0.35, // tiefer als das = Ducken/Bücken, wird nicht als neue Grundhöhe übernommen
   rebaseDeepMs: 15000, // Sicherung: auch ein sehr langes Ducken wird irgendwann neue Grundhöhe
   rebaseMaxVel: 0.8, // "ruhig" für diese Neu-Kalibrierung (verträgt Landmarken-Zittern)
+  // Ersatz für ein fehlendes Handgelenk (Hochformat: Hände oft außerhalb des Bildes): Der
+  // Ellbogen sitzt etwa in der Mitte des Arms, seine Auslage wird mit diesem Faktor hochgerechnet.
+  elbowReach: 1.8,
 };
 
 // Schwellen in Torso-Längen (Schulter–Hüfte), damit sie vom Abstand unabhängig sind.
@@ -61,6 +64,27 @@ export const GESTURES = {
     exitHoldMs: 100,
     heartbeatMs: 200, // Zustand wird wiederholt (Kanal ist unzuverlässig)
     releaseLostMs: 500, // Körper weg: Zustand so lange halten, dann loslassen
+  },
+  // Arme seitlich ausgebreitet (wie Flügel), gehaltener Zustand wie DUCK.
+  ARMS_OUT: {
+    enterSpan: 0.6, // beide Arme mindestens so weit seitlich außerhalb der Schultern (Torso-Längen)
+    exitSpan: 0.45, // erst darunter wieder "Arme unten" (Hysterese)
+    enterHeight: 0.45, // mittlere Armhöhe zur Schulterlinie höchstens ± so viel (Torso-Längen)
+    exitHeight: 0.65,
+    enterHoldMs: 300, // so lange gehalten (trennt Ausbreiten von Armwedeln)
+    exitHoldMs: 150,
+    heartbeatMs: 200,
+    releaseLostMs: 500,
+  },
+  // Kippen: Neigung der Arm-/Schulterlinie → Steuerwert −1 … +1 (nur bei ARMS_OUT).
+  STEER: {
+    deadDeg: 5, // Totzone ± Grad → 0
+    maxDeg: 30, // ab hier volle Auslenkung ±1
+    smoothTauS: 0.08, // Zeitkonstante der Glättung des Winkels
+    minDelta: 0.03, // nur bei größerer Änderung senden …
+    minIntervalMs: 50, // … höchstens 20×/s
+    heartbeatMs: 200, // sonst Wiederholung (Kanal ist unzuverlässig)
+    releaseRepeats: 2, // "0" nach dem Ende von ARMS_OUT so oft wiederholen, dann schweigen
   },
 };
 

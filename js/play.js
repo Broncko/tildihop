@@ -5,6 +5,8 @@ import { createFeatureExtractor } from './pose/features.js';
 import { createGestureEngine } from './gestures/index.js';
 import { createJumpDetector } from './gestures/jump.js';
 import { createDuckDetector } from './gestures/duck.js';
+import { createArmsDetector } from './gestures/arms.js';
+import { createSteerDetector } from './gestures/steer.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -14,6 +16,15 @@ const jumpOpts = {
 };
 const duckEnter = parseFloat(params.get('duck')) || GESTURES.DUCK.enterDepth;
 const duckOpts = { enterDepth: duckEnter, exitDepth: duckEnter * (GESTURES.DUCK.exitDepth / GESTURES.DUCK.enterDepth) };
+const armsEnter = parseFloat(params.get('arms')) || GESTURES.ARMS_OUT.enterSpan;
+const armsOpts = {
+  enterSpan: armsEnter,
+  exitSpan: armsEnter * (GESTURES.ARMS_OUT.exitSpan / GESTURES.ARMS_OUT.enterSpan),
+};
+const steerOpts = {
+  maxDeg: parseFloat(params.get('tiltmax')) || GESTURES.STEER.maxDeg,
+  deadDeg: parseFloat(params.get('tiltdead')) || GESTURES.STEER.deadDeg,
+};
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -118,7 +129,9 @@ function setPoseStatus(text) {
 // Neue Bewegung = Detektor hier ergänzen (siehe js/gestures/).
 const jumpDetector = createJumpDetector(jumpOpts);
 const duckDetector = createDuckDetector(duckOpts);
-const engine = createGestureEngine([jumpDetector, duckDetector], sendEvent);
+const armsDetector = createArmsDetector(armsOpts);
+const steerDetector = createSteerDetector({ ...steerOpts, arms: armsDetector }); // nach armsDetector
+const engine = createGestureEngine([jumpDetector, duckDetector, armsDetector, steerDetector], sendEvent);
 let features = createFeatureExtractor({ aspect: 3 / 4 });
 const jumpCfg = jumpDetector.cfg;
 
@@ -147,6 +160,9 @@ const tracker = createPoseTracker(video, {
       debugEl.textContent =
         `lift ${n(f.hipLift)} (min ${jumpCfg.minLift})  vel ${n(f.hipVel)} (min ${jumpCfg.minVel})\n` +
         `schulter ${n(f.shoulderLift)} (duck ab -${duckEnter})  duck ${duckDetector.active ? 'JA' : 'nein'}\n` +
+        `neigung ${f.tiltDeg == null ? '  – ' : f.tiltDeg.toFixed(0).padStart(4)}° (${f.tiltSource || '–'})  ` +
+        `arme ${n(f.armSpan)} (ab ${armsEnter}) höhe ${n(f.armHeight)}\n` +
+        `arme aus ${armsDetector.active ? 'JA' : 'nein'}  steer ${steerDetector.value.toFixed(2).padStart(5)}\n` +
         `torso ${n(f.torsoRef)}  fps ${fps}  ${tracker.delegate}\n${cameraInfo}`;
       drawSkeleton(landmarks);
     }
@@ -172,7 +188,7 @@ function drawSkeleton(landmarks) {
     ctx.lineTo(q.x * W, q.y * H);
     ctx.stroke();
   }
-  for (const i of [11, 12, 23, 24, 15, 16, 27, 28]) {
+  for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 27, 28]) {
     const p = landmarks[i];
     if (p && (p.visibility ?? 1) >= 0.5) ctx.fillRect(p.x * W - 4, p.y * H - 4, 8, 8);
   }

@@ -1,11 +1,18 @@
 // Körperrelative Messwerte aus Pose-Landmarken (rein, ohne DOM/MediaPipe).
 // Alle Höhen/Geschwindigkeiten in Torso-Längen (Schulter–Hüfte im Stehen) → abstandsunabhängig.
 // y wächst im Bild nach unten; "lift" und "vel" sind positiv nach OBEN (negativ = gesunken).
+//
+// Seiten-Konvention: MediaPipe benennt Landmarken aus Sicht der Person (LEFT_* = linke Körperseite
+// des Kindes). Das Kamerabild ist NICHT gespiegelt, die rechte Körperseite erscheint darin links
+// (kleineres x); nur die Vorschau auf dem Handy wird gespiegelt angezeigt.
+// tiltDeg > 0 heißt: das Kind kippt zu SEINER rechten Seite (rechte Schulter/Hand tiefer).
 import { POSE } from '../config.js';
 
 export const LM = {
   LEFT_SHOULDER: 11,
   RIGHT_SHOULDER: 12,
+  LEFT_ELBOW: 13,
+  RIGHT_ELBOW: 14,
   LEFT_WRIST: 15,
   RIGHT_WRIST: 16,
   LEFT_HIP: 23,
@@ -26,6 +33,70 @@ function pair(lm, a, b, minVis) {
 }
 
 const alphaFor = (dtS, tauS) => 1 - Math.exp(-dtS / tauS);
+
+const NO_ARMS = Object.freeze({ tiltDeg: null, tiltSource: null, armSpan: null, armHeight: null });
+const RANK = { shoulder: 0, elbow: 1, wrist: 2 };
+
+// Arm-Messwerte (ungeglättet). x wird mit dem Seitenverhältnis in Einheiten der Bildhöhe
+// umgerechnet, sonst wären Winkel im Hochformat verzerrt.
+// - tiltDeg: Neigung der Linie zwischen den äußersten sichtbaren Punkten beider Seiten
+//   (Handgelenk, sonst Ellbogen, sonst Schulter) gegen die Waagerechte; > 0 = Kind kippt nach rechts.
+// - armSpan: wie weit beide Arme seitlich außerhalb der Schultern liegen (Torso-Längen, kleinerer
+//   Wert beider Seiten), gemessen entlang der Schulterlinie → unabhängig von der Neigung.
+// - armHeight: mittlere Höhe beider Arme über (+) bzw. unter (−) der Schulterlinie (Torso-Längen).
+//   Kippen nur mit den Armen (wie Flügel) hebt den einen und senkt den anderen → Mittel ≈ 0.
+// Ein fehlendes Handgelenk wird durch den Ellbogen ersetzt (Auslage × elbowReach).
+function armMetrics(lm, aspect, norm, cfg) {
+  if (!lm) return NO_ARMS;
+  const vis = (i) => {
+    const p = lm[i];
+    return p && (p.visibility ?? 1) >= cfg.minVisibility ? { x: p.x * aspect, y: p.y } : null;
+  };
+  const side = (wrist, elbow, shoulder) => {
+    const s = vis(shoulder);
+    const w = vis(wrist);
+    if (w) return { s, p: w, k: 1, src: 'wrist' };
+    const e = vis(elbow);
+    if (e) return { s, p: e, k: cfg.elbowReach, src: 'elbow' };
+    return s ? { s, p: s, k: 0, src: 'shoulder' } : null;
+  };
+  const L = side(LM.LEFT_WRIST, LM.LEFT_ELBOW, LM.LEFT_SHOULDER);
+  const R = side(LM.RIGHT_WRIST, LM.RIGHT_ELBOW, LM.RIGHT_SHOULDER);
+  const out = { ...NO_ARMS };
+  if (!L || !R) return out;
+
+  // Linke Körperseite liegt im Bild rechts: dx > 0 bei normal zur Kamera stehendem Kind.
+  const dx = L.p.x - R.p.x;
+  if (dx > 1e-3) {
+    out.tiltDeg = (Math.atan2(R.p.y - L.p.y, dx) * 180) / Math.PI;
+    out.tiltSource = RANK[L.src] < RANK[R.src] ? L.src : R.src;
+  }
+
+  if (L.s && R.s && norm && L.k && R.k) {
+    const ax = L.s.x - R.s.x;
+    const ay = L.s.y - R.s.y;
+    const len = Math.hypot(ax, ay);
+    if (ax > 1e-3 && len > 1e-3) {
+      const ux = ax / len; // Schulterlinie, zeigt zur linken Körperseite
+      const uy = ay / len;
+      const nx = uy; // Senkrechte nach oben (y wächst nach unten)
+      const ny = -ux;
+      const meas = (sd, dir) => {
+        const ddx = sd.p.x - sd.s.x;
+        const ddy = sd.p.y - sd.s.y;
+        return {
+          out: (dir * (ddx * ux + ddy * uy) * sd.k) / norm,
+          up: ((ddx * nx + ddy * ny) * sd.k) / norm,
+        };
+      };
+      const l = meas(L, 1);
+      const r = meas(R, -1);
+      out.armSpan = Math.min(l.out, r.out);
+      out.armHeight = (l.up + r.up) / 2;
+    }
+  }
+  return out;
+}
 
 export function createFeatureExtractor(opts = {}) {
   const cfg = { ...POSE, ...opts };
@@ -60,7 +131,7 @@ export function createFeatureExtractor(opts = {}) {
   const blank = (tMs, extra) => ({
     t: tMs, valid: false, hipsOk: false, shouldersOk: false, calibrated: baseline != null,
     calibrating: baseline == null, calibProgress: 0, lost: 0, hipLift: null, shoulderLift: null,
-    hipVel: 0, torso, torsoRef, wristLift: null, ankleLift: null, ...extra,
+    hipVel: 0, torso, torsoRef, wristLift: null, ankleLift: null, ...NO_ARMS, ...extra,
   });
 
   function update(landmarks, tMs) {
@@ -82,6 +153,8 @@ export function createFeatureExtractor(opts = {}) {
       if (len > 1e-3) torso = torso == null ? len : torso + a * (len - torso);
     }
     const norm = torsoRef ?? torso;
+    // Arme/Neigung brauchen weder Hüfte noch Kalibrierung (nur eine Maßeinheit fürs armSpan).
+    const arms = armMetrics(landmarks, aspect, norm, cfg);
 
     // Hüfte weg: kurz halten, bei langem Verlust neu kalibrieren.
     if (!hips) {
@@ -91,6 +164,7 @@ export function createFeatureExtractor(opts = {}) {
       if (lost > cfg.lostResetMs) reset();
       const calibrated = baseline != null;
       return blank(tMs, {
+        ...arms,
         shouldersOk: !!shoulders,
         lost,
         // Schultern allein reichen fürs Ducken (tiefe Hocke verdeckt oft die Hüfte).
@@ -112,7 +186,7 @@ export function createFeatureExtractor(opts = {}) {
       if (!shoulders || !torso || Math.abs(hipVel) > cfg.baselineMaxVel) {
         calibStart = null;
         calibN = calibHip = calibSh = calibTorso = 0;
-        return blank(tMs, { hipsOk: true, shouldersOk: !!shoulders });
+        return blank(tMs, { ...arms, hipsOk: true, shouldersOk: !!shoulders });
       }
       if (calibStart == null) calibStart = tMs;
       calibN++;
@@ -121,7 +195,7 @@ export function createFeatureExtractor(opts = {}) {
       calibTorso += torso;
       const progress = Math.min(1, (tMs - calibStart) / cfg.calibrateMs);
       if (progress < 1 || calibN <= 3) {
-        return blank(tMs, { hipsOk: true, shouldersOk: true, calibProgress: progress });
+        return blank(tMs, { ...arms, hipsOk: true, shouldersOk: true, calibProgress: progress });
       }
       baseline = calibHip / calibN;
       shoulderBase = calibSh / calibN;
@@ -186,6 +260,7 @@ export function createFeatureExtractor(opts = {}) {
       // für spätere Gesten (Armgesten, Laufen)
       wristLift: wrists ? (hipY - wrists.y) / torsoRef : null,
       ankleLift: ankles ? (ankles.y - hipY) / torsoRef : null,
+      ...arms,
     };
   }
 

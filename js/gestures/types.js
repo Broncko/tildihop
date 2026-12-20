@@ -1,9 +1,13 @@
 // Gemeinsames Vokabular aller Bewegungen. Jede Erkennung (js/gestures/*) liefert nur diese
 // Typen, jedes Spiel (js/games/*) deklariert die Teilmenge, die es versteht.
-// kind 'impulse': einmaliges Ereignis; kind 'state': gehaltener Zustand { active }.
+// kind 'impulse': einmaliges Ereignis; kind 'state': gehaltener Zustand { active };
+// kind 'continuous': fortlaufender Messwert { value } (bei Änderung und als Heartbeat gesendet).
 export const GESTURE_TYPES = Object.freeze({
   JUMP: Object.freeze({ kind: 'impulse', label: 'Springen' }),
   DUCK: Object.freeze({ kind: 'state', label: 'Ducken' }),
+  ARMS_OUT: Object.freeze({ kind: 'state', label: 'Arme ausbreiten' }),
+  // value −1 … +1: Neigung nach links (−) / rechts (+) aus Sicht des Kindes; 0 ohne ARMS_OUT.
+  STEER: Object.freeze({ kind: 'continuous', label: 'Kippen' }),
 });
 
 export const isGestureType = (type) =>
