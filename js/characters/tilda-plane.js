@@ -1,6 +1,19 @@
-// Platzhalter "Tilda im Flugzeug" (3D, aus Primitiven). Die ausgearbeitete Figur folgt in #11;
-// bis dahin zeigt diese Version Flugzeug und Pilotin grob, mit drehendem Propeller und Posen.
-// Maße: Rumpf ca. 3,2 lang, Spannweite 3,4; Nase zeigt nach −z.
+// "Tilda im Flugzeug" (3D, nur Primitive): kleines Propellerflugzeug, Tilda im offenen Cockpit
+// mit blonden Haaren, wehendem Zopf und rosa T-Shirt (Farben wie die 2D-Tilda).
+// Nase zeigt nach −z, Mitte im Ursprung; Spannweite 3,6, Länge ca. 3,3.
+// 14 Meshes = höchstens 14 Draw-Calls. Nur Group, Mesh, Box-/Cylinder-/Cone-/SphereGeometry und
+// MeshLambertMaterial; Formen entstehen über Position/Drehung der Meshes (testbar mit Fake-THREE).
+
+const SKIN = 0xffd9b8;
+const HAIR = 0xf6cf57;
+const SHIRT = 0xff7eb6;
+const BODY = 0x3f6fd8; // Rumpf blau wie Tildas Hose
+const WING = 0xfff3c4;
+const ACCENT = 0xff7eb6;
+const DARK = 0x37474f;
+const GLASS = 0xa8e0ff;
+
+const TAU = Math.PI * 2;
 
 export const tildaPlane = {
   id: 'tilda-plane',
@@ -8,55 +21,97 @@ export const tildaPlane = {
   render: '3d',
 
   build(THREE) {
-    const mat = (color) => new THREE.MeshLambertMaterial({ color });
-    const red = mat(0xe53935);
-    const white = mat(0xf5f5f5);
-    const dark = mat(0x37474f);
-    const skin = mat(0xffd7b5);
-    const hair = mat(0xf2c94c);
-
-    const g = new THREE.Group();
-    const add = (geo, m, x, y, z) => {
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.position.set(x, y, z);
-      g.add(mesh);
-      return mesh;
+    const mats = new Map();
+    const mat = (color) => {
+      if (!mats.has(color)) mats.set(color, new THREE.MeshLambertMaterial({ color }));
+      return mats.get(color);
+    };
+    const mesh = (parent, geo, color, x = 0, y = 0, z = 0) => {
+      const m = new THREE.Mesh(geo, mat(color));
+      m.position.set(x, y, z);
+      parent.add(m);
+      return m;
+    };
+    const group = (parent, x = 0, y = 0, z = 0) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      parent.add(g);
+      return g;
     };
 
-    const body = add(new THREE.CylinderGeometry(0.45, 0.25, 3.2, 10), red, 0, 0, 0);
-    body.rotation.x = -Math.PI / 2; // dickes Ende vorn (−z)
-    add(new THREE.BoxGeometry(3.4, 0.12, 0.8), white, 0, -0.05, -0.3); // Flügel
-    add(new THREE.BoxGeometry(1.3, 0.08, 0.45), white, 0, 0.05, 1.4); // Höhenleitwerk
-    add(new THREE.BoxGeometry(0.08, 0.6, 0.5), red, 0, 0.35, 1.4); // Seitenleitwerk
+    const root = new THREE.Group();
 
-    const prop = new THREE.Group();
-    prop.position.set(0, 0, -1.68);
-    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.35, 8), dark);
-    spinner.rotation.x = -Math.PI / 2;
-    prop.add(spinner, new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 0.05), dark));
-    g.add(prop);
+    // Flugzeug
+    const body = mesh(root, new THREE.CylinderGeometry(0.42, 0.2, 3.0, 12), BODY);
+    body.rotation.x = -Math.PI / 2; // dickes Ende vorn
+    mesh(root, new THREE.BoxGeometry(3.6, 0.1, 0.85), WING, 0, -0.15, -0.4);
+    mesh(root, new THREE.BoxGeometry(1.3, 0.08, 0.45), WING, 0, 0.05, 1.35);
+    mesh(root, new THREE.BoxGeometry(0.08, 0.6, 0.5), ACCENT, 0, 0.35, 1.35);
+    mesh(root, new THREE.BoxGeometry(0.62, 0.26, 0.06), GLASS, 0, 0.45, -0.5);
 
-    // Pilotin: Kopf, Haare, Zopf nach hinten
-    add(new THREE.SphereGeometry(0.28, 10, 8), skin, 0, 0.62, 0.1);
-    add(new THREE.SphereGeometry(0.3, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 0.66, 0.12);
-    add(new THREE.SphereGeometry(0.13, 8, 6), hair, 0, 0.55, 0.45);
+    const prop = group(root, 0, 0, -1.55);
+    mesh(prop, new THREE.BoxGeometry(0.12, 1.6, 0.05), DARK);
+    const spinner = mesh(prop, new THREE.ConeGeometry(0.2, 0.4, 8), ACCENT, 0, 0, -0.15);
+    spinner.rotation.x = -Math.PI / 2; // Spitze nach vorn
 
-    g.userData.prop = prop;
-    return g;
+    // Tilda im Cockpit
+    const pilot = group(root, 0, 0.3, 0);
+    mesh(pilot, new THREE.CylinderGeometry(0.22, 0.26, 0.5, 8), SHIRT, 0, 0.15, 0);
+    mesh(pilot, new THREE.SphereGeometry(0.25, 12, 10), SKIN, 0, 0.62, 0);
+    mesh(pilot, new THREE.SphereGeometry(0.27, 12, 8, 0, TAU, 0, Math.PI * 0.55), HAIR, 0, 0.65, 0.02);
+
+    // Zopf: hängt am Hinterkopf, weht nach hinten
+    const braid = group(pilot, 0, 0.62, 0.2);
+    mesh(braid, new THREE.CylinderGeometry(0.07, 0.05, 0.45, 6), HAIR, 0, -0.2, 0);
+    mesh(braid, new THREE.SphereGeometry(0.08, 8, 6), ACCENT, 0, -0.44, 0);
+
+    // Arme: Drehpunkt an der Schulter, Arm hängt nach unten (−y)
+    const arms = [-1, 1].map((side) => {
+      const pivot = group(pilot, side * 0.27, 0.35, 0);
+      mesh(pivot, new THREE.CylinderGeometry(0.06, 0.06, 0.45, 6), SHIRT, 0, -0.22, 0);
+      return pivot;
+    });
+
+    root.userData.parts = { prop, pilot, braid, arms };
+    return root;
   },
 
+  // s = { roll, steer, t, p }: t = Sekunden, p = Fortschritt der Pose 0…1 (crash/celebrate).
   poses: {
     fly(g, s) {
-      g.rotation.set(0, 0, -s.roll);
-      g.userData.prop.rotation.z = s.t * 40;
+      const { prop, braid, arms, pilot } = g.userData.parts;
+      g.position.y = Math.sin(s.t * 2.2) * 0.08; // leichtes Wippen
+      g.rotation.set(Math.sin(s.t * 1.7) * 0.03, 0, -s.roll);
+      prop.rotation.z = s.t * 40;
+      pilot.rotation.z = s.roll * 0.3; // Tilda lehnt sich in die Kurve
+      braid.rotation.set(-1.2 - Math.sin(s.t * 13) * 0.15, Math.sin(s.t * 9) * 0.25, 0);
+      for (const a of arms) a.rotation.set(0.9, 0, 0); // Hände am Steuer
     },
     crash(g, s) {
-      g.rotation.set(Math.sin(s.t * 23) * 0.15, 0, -s.roll + Math.sin(s.t * 31) * 0.35);
-      g.userData.prop.rotation.z = s.t * 6;
+      const { prop, braid, arms, pilot } = g.userData.parts;
+      const p = clamp01(s.p);
+      g.position.y = Math.sin(p * Math.PI) * 0.3;
+      // eine Rolle um die Längsachse plus Schütteln
+      g.rotation.set(Math.sin(s.t * 25) * 0.2 * (1 - p), 0, -s.roll + p * TAU + Math.sin(s.t * 31) * 0.2 * (1 - p));
+      prop.rotation.z = s.t * 6;
+      pilot.rotation.z = Math.sin(s.t * 20) * 0.15;
+      braid.rotation.set(-1.4 - Math.sin(s.t * 21) * 0.4, Math.sin(s.t * 17) * 0.6, 0);
+      arms.forEach((a, i) => a.rotation.set(2.4, 0, (i ? -1 : 1) * 0.4)); // Arme hoch, Schreck
     },
     celebrate(g, s) {
-      g.rotation.set(0, 0, -s.roll + Math.sin(s.t * 22) * 0.3);
-      g.userData.prop.rotation.z = s.t * 50;
+      const { prop, braid, arms, pilot } = g.userData.parts;
+      const p = clamp01(s.p);
+      const arc = Math.sin(p * Math.PI);
+      g.position.y = arc * 0.6; // Hüpfer
+      g.rotation.set(arc * 0.5, 0, -s.roll + Math.sin(s.t * 22) * 0.15 * arc); // Nase hoch: Looping-Andeutung
+      prop.rotation.z = s.t * 50;
+      pilot.rotation.z = 0;
+      braid.rotation.set(-1.3 - Math.sin(s.t * 15) * 0.2, 0, 0);
+      arms.forEach((a, i) => a.rotation.set(Math.PI - 0.2 * arc, 0, (i ? -1 : 1) * 0.3)); // Jubeln
     },
   },
 };
+
+function clamp01(v) {
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+}

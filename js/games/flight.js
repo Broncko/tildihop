@@ -46,7 +46,7 @@ export const flight = {
   music: 'skyflight',
 
   /**
-   * env = { characterId?, music?, sfx? } – sfx (optional, #12): { play('crash' | 'ring') }.
+   * env = { characterId?, music?, sfx? } – sfx (js/audio/sfx.js): crash(), ring(), gameOver().
    * Liefert die gemeinsame Instanz-Schnittstelle: handleGesture, setPaused, destroy.
    */
   async create(canvas, env = {}) {
@@ -78,13 +78,14 @@ export const flight = {
     let overAt = 0;
     let pose = 'fly';
     let poseUntil = 0;
+    let poseFrom = 0;
     let lastNow = null;
     let fpsFrames = 0;
     let fpsSince = 0;
     let fps = 0;
 
     const sound = (name) => {
-      if (sfx && typeof sfx.play === 'function') sfx.play(name);
+      if (sfx && typeof sfx[name] === 'function') sfx[name]();
     };
     const armsActive = (now) => now < armsUntil;
 
@@ -102,10 +103,12 @@ export const flight = {
           sound('ring');
           hud.pop(`+${F.ringScore}`);
           pose = 'celebrate';
+          poseFrom = now;
           poseUntil = now + POSE_MS.celebrate;
         } else if (e.type === 'crash') {
           sound('crash');
           pose = 'crash';
+          poseFrom = now;
           poseUntil = now + POSE_MS.crash;
         } else if (e.type === 'gameover') {
           const record = e.score > best;
@@ -114,6 +117,7 @@ export const flight = {
             writeBest(best);
           }
           overAt = now;
+          sound('gameOver');
           hud.showResult({ score: e.score, best, record });
         }
       }
@@ -129,7 +133,8 @@ export const flight = {
         handle(advance(state, now), now);
       }
       if (now >= poseUntil && state.phase === 'playing') pose = 'fly';
-      view.update(state, { t: now / 1000, dt: paused ? 0 : dt, pose });
+      const p = poseUntil > poseFrom ? Math.min(1, (now - poseFrom) / (poseUntil - poseFrom)) : 0;
+      view.update(state, { t: now / 1000, dt: paused ? 0 : dt, pose, p });
       view.render();
 
       hud.setScore(state.score);

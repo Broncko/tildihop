@@ -7,6 +7,7 @@
 // ihre Plätze übernehmen neue Objekte vorn. Insgesamt ca. 25 Draw-Calls.
 import { FLIGHT as F, FLIGHT_VIEW as V } from '../config.js';
 import { mulberry32 } from './world.js';
+import { animateCharacter } from '../characters/index.js';
 
 const WALL_COLORS = [0xfff3e0, 0xffe0b2, 0xe3f2fd, 0xfce4ec, 0xf1f8e9];
 const ROOF_COLORS = [0xc0392b, 0x8d4b2a, 0x5d6d7e];
@@ -180,9 +181,10 @@ export function createFlightScene(THREE, canvas, character) {
 
   return {
     /**
-     * Szene an den Zustand anpassen. view = { t (s), dt (s), pose ('fly'|'crash'|'celebrate') }.
+     * Szene an den Zustand anpassen. view = { t (s), dt (s), pose ('fly'|'crash'|'celebrate'),
+     * p (Fortschritt der Pose 0…1) }.
      */
-    update(state, { t, dt, pose = 'fly' }) {
+    update(state, { t, dt, pose = 'fly', p = 0 }) {
       if (state.objects !== lastObjects) {
         lastObjects = state.objects;
         rebuild(state);
@@ -191,7 +193,7 @@ export function createFlightScene(THREE, canvas, character) {
 
       plane.position.set(state.x, V.flyY, -state.z);
       plane.rotation.y = -state.steer * 0.25; // Nase in Kurvenrichtung
-      character.poses[pose](figure, { roll: state.roll, steer: state.steer, t });
+      animateCharacter(character, figure, pose, { roll: state.roll, steer: state.steer, t, p });
       // Blinken während der Unverwundbarkeit nach einem Crash
       plane.visible = state.phase === 'over' || state.invulnerableMs <= 0 || Math.floor(state.invulnerableMs / 120) % 2 === 0;
 

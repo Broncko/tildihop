@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tildihop – Figur „Tilda im Flugzeug“</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; background: #9fdcff; font: 20px system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .labels { position: fixed; left: 0; right: 0; bottom: 24px; display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font-weight: 700; color: #123; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="labels"><span>fly (Kurve rechts)</span><span>crash</span><span>celebrate</span></div>
+  <!-- Vorschau der 3D-Figur in den drei Posen (für Screenshots: ?still=1 hält die Zeit an). -->
+  <script type="module">
+    import { THREE_URL } from '../../js/config.js';
+    import { getCharacter, animateCharacter } from '../../js/characters/index.js';
+    const THREE = await import(THREE_URL);
+    const still = new URLSearchParams(location.search).has('still');
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9fdcff);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x7a9a5a, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(-3, 6, 4);
+    scene.add(sun);
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+    camera.position.set(0, 2.6, 13);
+    camera.lookAt(0, 0.4, 0);
+    const ch = getCharacter('tilda-plane', { render: '3d' });
+    const poses = [
+      { pose: 'fly', s: { roll: 0.45, steer: 1, t: 0.4 }, x: -7 },
+      { pose: 'crash', s: { roll: 0, steer: 0, t: 0.3, p: 0.18 }, x: 0 },
+      { pose: 'celebrate', s: { roll: 0, steer: 0, t: 0.2, p: 0.5 }, x: 7 },
+    ].map((e) => {
+      const outer = new THREE.Group();
+      outer.position.x = e.x;
+      outer.rotation.y = 2.4; // Nase schräg nach vorn links: Tilda schaut zum Betrachter
+      const g = ch.build(THREE);
+      outer.add(g);
+      scene.add(outer);
+      return { ...e, g };
+    });
+    function frame(now) {
+      const w = innerWidth, h = innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      for (const e of poses) {
+        const t = still ? e.s.t : now / 1000;
+        const p = still ? e.s.p : (now / 1000 % 1.2) / 1.2;
+        animateCharacter(ch, e.g, e.pose, { ...e.s, t, p });
+      }
+      renderer.render(scene, camera);
+      document.body.dataset.ready = '1';
+      if (!still) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

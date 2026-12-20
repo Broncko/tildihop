@@ -8,6 +8,7 @@ import { tildaPlane } from './tilda-plane.js';
 
 // Alle Bewegungen, die jede 2D-Figur animieren können muss.
 export const POSES = ['run', 'jump', 'duck'];
+export const POSES_2D = POSES;
 // … und jede 3D-Figur (three.js).
 export const POSES_3D = ['fly', 'crash', 'celebrate'];
 
@@ -23,7 +24,8 @@ const DEFAULTS = { '2d': GAME.defaultCharacter, '3d': 'tilda-plane' };
  * render '3d': { id, name, render: '3d', build(THREE) → Group, poses: { [pose]: (group, s) => void } }
  *   build liefert die Figur (Nase zeigt nach −z, Mitte im Ursprung); das Spiel setzt Position
  *   und Gierwinkel an einer äußeren Gruppe, die Pose bewegt nur die Figur selbst.
- *   s = { roll, steer, t }: roll = Rollwinkel in rad (+ = rechter Flügel unten), t = Sekunden.
+ *   s = { roll, steer, t, p }: roll = Rollwinkel in rad (+ = rechter Flügel unten), t = Sekunden,
+ *   p = Fortschritt kurzer Posen (crash, celebrate) von 0 bis 1. Aufruf über animateCharacter().
  */
 export function validateCharacter(c) {
   if (!c || typeof c.id !== 'string' || !c.poses) throw new Error('Ungültige Figur');
@@ -53,4 +55,9 @@ export function getCharacter(id, { render = '2d' } = {}) {
 
 export function drawCharacter(character, ctx, pose, state) {
   character.poses[pose](ctx, state);
+}
+
+// 3D-Figur in eine Pose bringen (group = Ergebnis von build()).
+export function animateCharacter(character, group, pose, state) {
+  character.poses[pose](group, state);
 }
