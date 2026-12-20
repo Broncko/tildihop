@@ -1,0 +1,84 @@
+name: Spike (Evaluation / Machbarkeit)
+description: Etwas untersuchen, bevor es gebaut wird – ohne Lieferung eines Features
+labels: [spike]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ein Spike beantwortet eine Frage und liefert **kein fertiges Feature**. Das Ergebnis ist eines von zwei:
+
+        - **Negativ:** nicht machbar oder lohnt sich nicht. Das Ticket wird mit Begründung geschlossen.
+        - **Positiv:** machbar und sinnvoll. Das Ergebnis sind ein oder mehrere **neue Tickets** (Vorlage „Feature / Idee"), die verlinkt werden.
+
+        Code aus dem Spike ist Wegwerf-Code, außer das Ticket sagt ausdrücklich etwas anderes.
+  - type: textarea
+    id: question
+    attributes:
+      label: Fragestellung
+      description: Was genau soll herausgefunden werden? Formuliere es als Frage, die mit Ja/Nein oder einem klaren Ergebnis beantwortet werden kann.
+      placeholder: z. B. Lässt sich Seitwärtsschritt mit MediaPipe Pose zuverlässig auf einem Pixel 8 erkennen?
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Hintergrund / Motivation
+      description: Warum ist die Antwort wichtig? Welche Entscheidung oder welches Feature hängt davon ab?
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Entscheidungskriterien
+      description: Woran erkennt man „positiv" und woran „negativ"? Möglichst messbar, damit das Ergebnis nicht Geschmackssache ist.
+      placeholder: |
+        Positiv, wenn …  (z. B. ≥ 15 FPS, Erkennungsrate ≥ 90 % bei 20 Versuchen)
+        Negativ, wenn …  (z. B. Aufwand > 2 Tage oder zusätzliche Hardware nötig)
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Vorgehen
+      description: Wie wird untersucht (Prototyp, Messung, Recherche, Vergleich von Alternativen)? Welche Geräte und Aufbauten?
+  - type: dropdown
+    id: timebox
+    attributes:
+      label: Zeitbox
+      description: Maximaler Aufwand. Ist die Zeit um, wird mit dem bisherigen Stand entschieden (meist negativ oder „nicht eindeutig").
+      options: [Einige Stunden, 1 Tag, 2–3 Tage, 1 Woche]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Bereich
+      multiple: true
+      options: [TV-Spiel, Controller (Handy), Bewegungserkennung, Verbindung (WebRTC), Deployment, Doku]
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Nicht Teil dieses Spikes
+      description: Was ausdrücklich nicht untersucht oder gebaut wird.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Ideen, Alternativen, Links
+      description: Bekannte Lösungsansätze, Bibliotheken, Artikel.
+  - type: textarea
+    id: result-format
+    attributes:
+      label: Ergebnis (wird beim Abschluss ergänzt)
+      description: Leer lassen. Beim Schließen als Kommentar ergänzen.
+      value: |
+        **Ergebnis:** positiv / negativ / nicht eindeutig
+
+        **Begründung und Messwerte:**
+        …
+
+        **Folge-Tickets (bei positivem Ergebnis):**
+        - [ ] #…
+
+        **Doku / Erkenntnisse:** (Link, z. B. docs/…)
