@@ -79,16 +79,22 @@ export function createMusicPlayer({
     src.stop(t + dur + 0.02);
   }
 
+  // Optionale Klangangaben je Stück (Standard = bisheriger Klang):
+  //   leadWave, leadLen (Notenlänge in Schritten), leadVol, drumVol,
+  //   pad: je Schritt ein Akkord (Array von MIDI-Nummern) oder null, klingt padLen Schritte (Fläche).
   function scheduleStep(i, t) {
     const stepDur = 60 / track.bpm / 4;
     const lead = track.lead[i];
-    if (lead != null) tone('square', midiToFreq(lead), t, stepDur * 1.6, 0.5);
+    if (lead != null) tone(track.leadWave || 'square', midiToFreq(lead), t, stepDur * (track.leadLen || 1.6), track.leadVol ?? 0.5);
     const bass = track.bass[i];
     if (bass != null) tone('triangle', midiToFreq(bass), t, stepDur * 1.8, 0.9);
+    const chord = track.pad && track.pad[i];
+    if (chord) for (const n of chord) tone('sine', midiToFreq(n), t, stepDur * (track.padLen || 16), track.padVol ?? 0.12);
+    const dv = track.drumVol ?? 1;
     const d = track.drums[i] || '';
-    if (d.includes('k')) tone('sine', 160, t, 0.12, 1.0, 45);
-    if (d.includes('s')) noiseHit(t, 0.12, 0.45, 1200);
-    if (d.includes('h')) noiseHit(t, 0.04, 0.18, 7000);
+    if (d.includes('k')) tone('sine', 160, t, 0.12, 1.0 * dv, 45);
+    if (d.includes('s')) noiseHit(t, 0.12, 0.45 * dv, 1200);
+    if (d.includes('h')) noiseHit(t, 0.04, 0.18 * dv, 7000);
   }
 
   function tick() {
@@ -164,6 +170,10 @@ export function createMusicPlayer({
     },
     get hasContext() {
       return !!ctx;
+    },
+    // Gemeinsamer AudioContext für Soundeffekte (js/audio/sfx.js); erst nach einer Nutzeraktion aufrufen.
+    audioContext() {
+      return ensureContext();
     },
     tick,
   };

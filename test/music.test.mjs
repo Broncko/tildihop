@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMusicPlayer, midiToFreq } from '../js/audio/music.js';
 import { TRACKS } from '../js/audio/tracks.js';
+import { createSfx } from '../js/audio/sfx.js';
 
 // Fake-AudioContext: zählt erzeugte Knoten und gestartete Töne, Zeit wird von Hand vorgestellt.
 function fakeAudio() {
@@ -104,4 +105,73 @@ test('Stumm schalten setzt die Lautstärke auf 0 und wieder zurück', () => {
 test('unbekannter Titel wirft', () => {
   const m = createMusicPlayer({ createContext: fakeAudio().createContext, autoTick: false });
   assert.throws(() => m.play('gibt-es-nicht'), /Unbekannter/);
+});
+
+test('Himmelsflug: Dur, 120–130 BPM, Flächen-Akkorde gültig, Raster passt', () => {
+  const t = TRACKS.skyflight;
+  assert.ok(t, 'Stück vorhanden');
+  assert.ok(t.bpm >= 120 && t.bpm <= 130, `bpm ${t.bpm}`);
+  assert.ok(t.steps >= 64 && t.steps <= 128 && t.steps % 16 === 0, '4–8 Takte');
+  assert.equal(t.pad.length, t.steps);
+  for (const chord of t.pad.filter(Boolean)) {
+    assert.ok(Array.isArray(chord) && chord.length >= 2);
+    for (const n of chord) assert.ok(Number.isInteger(n) && n >= 36 && n <= 84, `Akkord-Ton ${n}`);
+  }
+  // C-Dur: Melodie ohne Vorzeichen (Stammtöne)
+  const white = new Set([0, 2, 4, 5, 7, 9, 11]);
+  for (const n of t.lead.filter((n) => n != null)) assert.ok(white.has(n % 12), `Ton ${n} nicht in C-Dur`);
+  assert.equal(t.drums.filter((d) => d.includes('s')).length, 0, 'leichtes Schlagzeug ohne Snare');
+});
+
+test('Himmelsflug: play() plant Lead, Bass und Flächen ein', () => {
+  const a = fakeAudio();
+  const m = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  m.play('skyflight');
+  a.ctx.currentTime = 2;
+  m.tick();
+  const waves = new Set(a.log.started.filter((e) => e.kind === 'osc').map((e) => e.type));
+  for (const w of ['triangle', 'sine']) assert.ok(waves.has(w), w);
+  m.stop();
+});
+
+function sfxSetup() {
+  const a = fakeAudio();
+  const music = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  return { a, music, sfx: createSfx(music) };
+}
+
+test('Soundeffekte: vor dem ersten Effekt kein AudioContext; danach derselbe wie die Musik', () => {
+  const { a, music, sfx } = sfxSetup();
+  assert.equal(a.log.contexts, 0);
+  music.play('skyflight');
+  const before = a.log.started.length;
+  sfx.crash();
+  assert.equal(a.log.contexts, 1, 'ein gemeinsamer Kontext');
+  assert.ok(a.log.started.length - before >= 2, 'Crash plant Rauschen und Ton');
+  assert.ok(a.log.started.slice(before).some((e) => e.kind === 'noise'));
+});
+
+test('Soundeffekte: Ring plant ein Arpeggio, stumm geschaltet ist die Lautstärke 0', () => {
+  const { a, music, sfx } = sfxSetup();
+  sfx.ring();
+  const ring = a.log.started.filter((e) => e.kind === 'osc');
+  assert.ok(ring.length >= 4, 'mehrere Töne');
+  assert.ok(ring[3].t > ring[0].t, 'aufsteigend nacheinander');
+  assert.ok(sfx.gain > 0);
+  music.setMuted(true);
+  sfx.ring();
+  assert.equal(sfx.gain, 0);
+  music.setMuted(false);
+  sfx.crash();
+  assert.ok(sfx.gain > 0);
+});
+
+test('Soundeffekte: viele Ringe kurz hintereinander überlagern sich ohne Fehler', () => {
+  const { a, sfx } = sfxSetup();
+  assert.doesNotThrow(() => {
+    for (let i = 0; i < 20; i++) { sfx.ring(); a.ctx.currentTime += 0.01; }
+    sfx.crash();
+    sfx.gameOver();
+  });
+  assert.ok(a.log.started.length >= 20 * 4);
 });

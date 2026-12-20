@@ -36,7 +36,39 @@ export const TRACKS = {
       return d;
     }),
   },
-};
 
-// Platzhalter für "Tilda fliegt", bis das eigene Stück „Himmelsflug“ kommt (#12).
-TRACKS.skyflight = { ...TRACKS.adventure, name: 'Himmelsflug (Platzhalter)', bpm: 126 };
+  // "Himmelsflug" (Tilda fliegt): luftig, C-Dur, 8 Takte C – G – Am – F – C – Em – F – G.
+  // Weicher Lead (Dreieck, lang ausklingend), Flächen-Akkorde, leichtes Schlagzeug ohne Snare.
+  skyflight: {
+    name: 'Himmelsflug',
+    bpm: 124,
+    steps: 128,
+    leadWave: 'triangle',
+    leadLen: 3,
+    leadVol: 0.75,
+    padVol: 0.1,
+    drumVol: 0.6,
+    lead: [
+      76, _, 79, _, 84, _, _, _, 83, _, 79, _, 76, _, _, _, // C
+      74, _, 79, _, 83, _, _, _, 81, _, 79, _, 74, _, 79, _, // G
+      72, _, 76, _, 81, _, _, _, 79, _, 76, _, 72, _, 76, _, // Am
+      77, _, 76, _, 74, _, 72, _, 74, _, _, _, _, _, _, _, // F
+      76, _, 79, _, 84, _, 86, _, 84, _, 79, _, 76, _, 79, _, // C
+      83, _, _, _, 79, _, 76, _, 71, _, 76, _, 79, _, _, _, // Em
+      81, _, 79, _, 77, _, 76, _, 77, _, 81, _, 84, _, _, _, // F
+      83, _, _, _, 81, _, 79, _, 74, _, _, _, 79, _, _, _, // G
+    ],
+    bass: [48, 43, 45, 41, 48, 40, 41, 43].flatMap((r) => [
+      r, _, _, _, _, _, r + 7, _, r, _, _, _, r + 12, _, _, _,
+    ]),
+    pad: [
+      [60, 64, 67], [59, 62, 67], [60, 64, 69], [60, 65, 69],
+      [60, 64, 67], [59, 64, 67], [60, 65, 69], [59, 62, 67],
+    ].flatMap((chord) => [chord, ...Array(15).fill(null)]),
+    drums: Array.from({ length: 128 }, (_, i) => {
+      const s = i % 16;
+      if (s === 0 || s === 8) return 'k';
+      return s % 4 === 2 ? 'h' : '';
+    }),
+  },
+};

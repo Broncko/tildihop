@@ -8,6 +8,7 @@ import { listGames, getGame } from './games/index.js';
 import { createGameLoader } from './games/loader.js';
 import { createGameMenu } from './menu.js';
 import { createMusicPlayer } from './audio/music.js';
+import { createSfx } from './audio/sfx.js';
 
 const overlay = document.getElementById('overlay'); // Kopplung (QR)
 const qrCanvas = document.getElementById('qr');
@@ -23,6 +24,7 @@ let activeConn = null;
 let current = null; // { def, instance } des laufenden Spiels
 let canvas = null; // Canvas der aktuellen Spielinstanz (frisch pro Start, auch während des Ladens)
 let music = null; // wird erst in einer Nutzeraktion (Spielstart) erzeugt, Autoplay-Regeln
+let sfx = null; // Soundeffekte, teilen den AudioContext der Musik
 const loader = createGameLoader();
 
 const menu = createGameMenu({
@@ -64,12 +66,15 @@ function startGame(id) {
   loader.cancel();
   if (current) current.instance.destroy();
   current = null;
-  if (!music) music = createMusicPlayer(); // Klick/Enter der Auswahl ist die nötige Nutzeraktion
+  if (!music) {
+    music = createMusicPlayer(); // Klick/Enter der Auswahl ist die nötige Nutzeraktion
+    sfx = createSfx(music);
+  }
   menu.hide();
   menuErrorEl.hidden = true;
   const target = mountCanvas();
   showLoading(def.name);
-  loader.load(() => def.create(target, { music }), {
+  loader.load(() => def.create(target, { music, sfx }), {
     onReady(instance) {
       hideLoading();
       current = { def, instance };
