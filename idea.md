@@ -1,0 +1,112 @@
+# Technische Spezifikation: Backendfreies Browser-Jump'n'Run (TV + Smartphone)
+
+## 1. Projektziel & Rahmenbedingungen
+
+Ein einfaches 2D-Endlosläufer-Spiel (Jump'n'Run) für Kinder, bei dem Hindernisse auf einem Fernseher durch echte Körperbewegungen vor einer Smartphone-Kamera überwunden werden.
+
+**Kernanforderungen:**
+
+* **Keine zusätzliche Hardware:** Vorhandener TV (Smart-TV, Fire TV oder Chromecast mit Browser) und ein Smartphone genügen.
+* **Kein eigenes Backend:** Hosting erfolgt rein statisch (z. B. GitHub Pages, Vercel, Cloudflare Pages oder Netlify).
+* **Zwingend HTTPS:** Erforderlich für den Zugriff auf die Smartphone-Kamera (`getUserMedia`) und die Screen Wake Lock API.
+* **Kein Video-Mirroring im ersten Schritt:** Auf dem TV läuft ausschließlich das Spiel; es wird kein Kamerabild an den Fernseher übertragen.
+* **Fokus Prototyp:** Automatisch laufender Charakter, Erkennung beschränkt sich im ersten Schritt auf **Springen (`JUMP`)**.
+
+---
+
+## 2. Systemarchitektur & Datenfluss
+
+Das System trennt **Sensorik/Steuerung** (Smartphone) und **Darstellung/Spiellogik** (TV). Beide Geräte laden lediglich eine statische Webseite im jeweiligen Browser.
+
+```text
++-----------------------------------+          +-----------------------------------+
+|  Smartphone (play.html)           |          |  TV-Browser (tv.html)             |
+|-----------------------------------|          |-----------------------------------|
+|  - Kamera-Zugriff (getUserMedia)  |          |  - Erzeugt Raum-ID & QR-Code      |
+|  - Motion-Detection (Frame-Diff)  |          |  - 2D-Canvas Game-Loop            |
+|  - Setup & Kalibrierung           |          |  - Physik, Hindernisse & Score    |
+|  - Wake Lock (Display aktiv)      |          |  - Tastatur-Fallback (Space)      |
++-----------------+-----------------+          +-----------------+-----------------+
+                  |                                              ^
+                  |   1. Signaling (einmalig, PeerJS-Cloud)      |
+                  +---------------------->+----------------------+
+                                          |
+                  2. Direktverbindung (WebRTC DataChannel, LAN)
+                  +--------------------------------------------->+
+                      Event: { "type": "JUMP" }
+```
+
+### Verbindungsaufbau (Pairing)
+
+1. **TV öffnen:** `tv.html` generiert eine zufällige Raum-ID (z. B. `jr-A7K9`) und rendert einen QR-Code mit der Ziel-URL `.../play.html?room=jr-A7K9`.
+2. **QR-Code scannen:** Das Smartphone öffnet den Link im mobilen Browser und liest den `room`-Parameter aus.
+3. **WebRTC-Handshake:** Beide Peers verbinden sich über **PeerJS** (`peerjs@1.5.4`). Der Signaling-Server vermittelt nur den initialen Verbindungsaufbau.
+4. **Steuerung starten:** Sobald der DataChannel steht, blendet der TV das QR-Overlay aus. Das Smartphone sendet unidirektionale Events (`{ type: "JUMP" }`) mit `reliable: false` für minimale Latenz.
+
+---
+
+## 3. Komponenten-Spezifikation
+
+### 3.1 TV-Client (`tv.html`)
+
+* **Externe Abhängigkeiten (CDN):**
+  * `peerjs@1.5.4` (WebRTC Signaling & DataChannel)
+  * `qrcode@1.5.4` (Clientseitige QR-Code-Generierung)
+* **Spiellogik (Auto-Runner):**
+  * Fester Boden (`groundY`), Spielerfigur mit einfacher Schwerkraft-Physik (`vy += 0.72`).
+  * `triggerJump()`: Löst Sprung-Impuls (`vy = -14.5`) aus, sofern `player.onGround === true` und mindestens `180 ms` seit dem letzten Sprung vergangen sind.
+  * Hindernisse spawnen in zufälligen Intervallen (`75–140` Frames) und bewegen sich mit konstanter Geschwindigkeit nach links.
+  * **Kollision:** Setzt im Prototyp `score` auf `0` und leert aktive Hindernisse.
+  * **Fallback:** Leertaste (`Space`) löst ebenfalls `triggerJump()` aus.
+
+### 3.2 Smartphone-Controller (`play.html`)
+
+* **Externe Abhängigkeiten (CDN):**
+  * `peerjs@1.5.4`
+* **System-APIs:**
+  * `navigator.mediaDevices.getUserMedia`: Frontkamera (`facingMode: "user"`), Zielauflösung `640×480`, ohne Audio.
+  * `navigator.wakeLock.request("screen")`: Verhindert automatisches Sperren des Bildschirms während des Spielens.
+* **Benutzeroberfläche:**
+  * Gespiegelte Live-Vorschau (`transform: scaleX(-1)`).
+  * Visueller Aktivitätsbalken (Meter) als sofortiges Feedback.
+  * Buttons: *Kamera & Kalibrierung starten* sowie *Test-Sprung senden* (zum isolierten Testen der WebRTC-Verbindung).
+
+---
+
+## 4. Motion-Detection-Algorithmus (Prototyp)
+
+Um Rechenleistung auf älteren Smartphones zu schonen und ohne ML-Modell auszukommen, nutzt der Prototyp eine **Frame-Differenz-Analyse** auf einer stark herunterskalierten Zeichenfläche.
+
+1. **Downsampling:** Aktueller Video-Frame wird auf ein Offscreen-Canvas (`96 × 72 px`) gezeichnet.
+2. **Pixel-Differenz:** Vergleich der RGB-Werte zwischen aktuellem Frame und `prevFrame`.
+3. **Vertikale Gewichtung:** Das Bild wird bei `55 %` der Höhe geteilt:
+   * `topScore`: Normalisierte Bewegungsintensität in der oberen Bildhälfte.
+   * `botScore`: Normalisierte Bewegungsintensität in der unteren Bildhälfte.
+   * Kombinierter Score:
+
+     $$
+     \text{score} = \max(0,\; \text{topScore} - 0.6 \cdot \text{botScore})
+     $$
+4. **Trigger-Bedingung & Cooldown:**
+   * Sprung wird ausgelöst, wenn $\text{score} > \text{baselineNoise} \cdot 3.2$ (Standardwert `baselineNoise = 0.04`).
+   * Nach jedem Trigger gilt ein **Cooldown von `550 ms`**, um Doppel-Auslösungen während der Landung zu unterbinden.
+
+---
+
+## 5. Bekannte Einschränkungen & Risiken
+
+| Bereich | Risiko / Einschränkung | Maßnahme / Workaround |
+| :--- | :--- | :--- |
+| **Netzwerk / WLAN** | WebRTC kann hinter restriktiven Firewalls oder Gäste-WLANs (Client-Isolation) fehlschlagen. | Für das Heimnetz in der Regel unproblematisch; langfristig ggf. optionaler TURN/WebSocket-Fallback. |
+| **Licht & Hintergrund** | Frame-Differenz reagiert auf flackernde Lampen, Schatten oder Personen im Hintergrund. | Ausbau auf automatische Rausch-Kalibrierung oder Wechsel zu leichtgewichtigem Pose-Tracking. |
+| **Fehltrigger durch Arme** | Starkes Armewedeln erhöht `topScore` und kann ungewollte Sprünge auslösen. | Smartphone quer mit ca. 2–3 m Abstand aufstellen, sodass der gesamte Körper sichtbar ist. |
+| **Browser-Kompatibilität** | Ältere Smart-TV-Browser haben teils eingeschränkte WebRTC- oder Performance-Unterstützung. | Schlanke Canvas-Grafik ohne komplexe CSS-Effekte; kurze Domain/Lesezeichen zum einfachen Aufruf. |
+
+---
+
+## 6. Geplante Ausbaustufen (Roadmap)
+
+1. **Auto-Kalibrierung (2 Sekunden):** Dynamische Messung von `baselineNoise` im Stand, angepasst an Raumlicht und Kamera-Abstand.
+2. **Ducken-Erkennung (`DUCK`):** Einführung von Luft-Hindernissen im TV-Spiel sowie Erweiterung der Motion-Detection (oder Wechsel auf **MediaPipe Pose** im Browser für robuste Hüft-/Schulter-Y-Werte).
+3. **Kinder-freundliche UX & Fairness:** Großzügige Hitboxen, Coyote-Time und ein klareres visuelles/akustisches Feedback beim Springen und Punktesammeln.
+4. **Robustheit:** Automatisches Reconnect-Handling bei kurzzeitigem WLAN-Verlust oder App-Wechsel am Smartphone.
