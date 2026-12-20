@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tildihop – Fernseher</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="tv">
+  <canvas id="game"></canvas>
+
+  <div id="overlay" class="overlay">
+    <div class="pair-box">
+      <h1>tildihop</h1>
+      <p>Scanne den Code mit dem Handy:</p>
+      <canvas id="qr" width="320" height="320"></canvas>
+      <p class="room">Code: <strong id="room-code">····</strong></p>
+      <p class="url" id="room-url"></p>
+      <p class="status" id="status">Starte…</p>
+      <p class="hint">Leertaste = Springen · Klick blendet diesen Hinweis aus</p>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script type="module" src="js/tv.js"></script>
+</body>
+</html>
