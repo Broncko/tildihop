@@ -106,6 +106,24 @@ export const POSE = {
   elbowReach: 1.8,
 };
 
+// Einrichtung am TV (Positionierung vor der Kamera). Koordinaten wie MediaPipe: 0…1 vom
+// ungespiegelten Kamerabild, y nach unten.
+export const SETUP = {
+  minVisibility: 0.5,
+  minBody: 0.45, // Körperhöhe (Nase bis Knöchel) mindestens so viel der Bildhöhe, sonst "näher"
+  maxBody: 0.8, // höchstens so viel, sonst "weiter weg"
+  marginTop: 0.04, // Nase mindestens so weit vom oberen Rand
+  marginBottom: 0.03, // Knöchel mindestens so weit vom unteren Rand
+  centerMin: 0.35, // Hüftmitte (x) im Bereich, sonst links/rechts
+  centerMax: 0.65,
+  holdMs: 1500, // so lange muss die Position gut sein (Kalibrierung läuft dabei)
+  graceMs: 250, // kurze Aussetzer der Erkennung zählen noch als gut
+  sendIntervalMs: 100, // Status an den TV
+  // Umriss auf dem TV (Anteile der Bildhöhe), Mitte der Zielbereiche
+  outlineTop: 0.12,
+  outlineBottom: 0.9,
+};
+
 // Schwellen in Torso-Längen (Schulter–Hüfte), damit sie vom Abstand unabhängig sind.
 export const GESTURES = {
   JUMP: {

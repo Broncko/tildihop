@@ -6,8 +6,8 @@ Backendfreies Browser-Jump'n'Run für Kinder: Das Spiel läuft auf dem Fernseher
 
 1. Am TV (oder Laptop am TV) `…/tv.html` öffnen.
 2. Den angezeigten QR-Code mit dem Handy scannen (oder `…/play.html` öffnen und den 4-stelligen Code eingeben).
-3. Am Handy **„Kamera & Kalibrierung starten“** tippen und Kamera erlauben.
-4. Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen, sodass der ganze Körper zu sehen ist – und springen!
+3. Am Handy **„Kamera starten“** tippen und Kamera erlauben.
+4. Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen. Der **Fernseher** zeigt jetzt das Kamerabild mit einem Umriss: so hinstellen, dass man hineinpasst. Der Umriss ist grau (niemand erkannt), orange (Position falsch, der Text sagt, wohin) oder grün (gut). Nach 1,5 s in grüner Position (dabei wird die Stehhöhe kalibriert) geht es zur **Spielauswahl**. `S` am TV überspringt die Einrichtung.
 
 Am TV springt die Figur auch per **Leertaste**, geduckt wird mit **Pfeil runter** (gedrückt halten). „Test-Sprung senden“ am Handy prüft die Verbindung ohne Kamera.
 
@@ -26,7 +26,7 @@ Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Beweg
 
 **Tilda fliegt** (`js/games/flight.js`, 3D mit three.js r170, wird erst beim Start vom CDN geladen): Arme ausbreiten und kippen lenkt das Flugzeug stufenlos, am TV auch **Pfeil links/rechts** (oder A/D). Bäume, Häuser und Brückenpfeiler kosten ein Leben, Ringe geben +5. Nach 3 Crashs kommt der Ergebnisbildschirm mit Rekord (`localStorage`); **Enter** oder erneutes Arme-Ausbreiten startet neu. Spiellogik rein in `js/flight/` (`world.js`, `collision.js`, `state.js`), Darstellung in `js/flight/scene.js` (ein `InstancedMesh` je Objektart, ca. 20 Draw-Calls), HUD als HTML-Overlay in `js/flight/hud.js`. `tv.html?debug=1` zeigt FPS und Draw-Calls. Figur „Tilda im Flugzeug“ aus Primitiven (`js/characters/tilda-plane.js`, Vorschau der Posen: `docs/figures/tilda-plane.html`), Musik „Himmelsflug“ und Soundeffekte für Ring, Crash und Spielende (`js/audio/sfx.js`).
 
-Ablauf am TV: QR-Code scannen → **Spielauswahl** (zeigt den Raum-Code) (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
+Ablauf am TV: QR-Code scannen → **Einrichtung** (Kamerabild vom Handy per WebRTC-Medienanruf, Umriss, Positionsbewertung aus `js/pose/position.js`) → **Spielauswahl** (zeigt den Raum-Code) (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
 
 ## Musik
 
@@ -46,7 +46,7 @@ Standardfigur ist **Tilda** (`GAME.defaultCharacter` in `js/config.js`). Figuren
 
 Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse), **Ducken** (Hocke oder Bücken, für die hängenden Balken), **Arme ausbreiten** (`ARMS_OUT`, Handgelenke oder ersatzweise Ellbogen seitlich auf Schulterhöhe) und **Kippen** (`STEER`, stufenlos −1 … +1, + = das Kind kippt zu seiner rechten Seite; nur bei ausgebreiteten Armen, sonst 0). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`, `{ type: 'ARMS_OUT', active }`, `{ type: 'STEER', value }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
 
-Beim Start kurz ruhig hinstellen (ca. 1 s Kalibrierung der Stehhöhe). Sichtbar sein müssen mindestens Schultern und Hüfte.
+Die Stehhöhe wird während der Einrichtung am TV kalibriert (ruhig im grünen Umriss stehen). Für die Einrichtung muss der ganze Körper von Kopf bis Fuß zu sehen sein; Schwellen in `SETUP` (`js/config.js`).
 
 ## Debug & Tuning (play.html)
 
@@ -63,6 +63,8 @@ Beim Start kurz ruhig hinstellen (ca. 1 s Kalibrierung der Stehhöhe). Sichtbar 
 Beispiel: `play.html?room=A7K9&debug=1&lift=0.15`
 
 Tests der Erkennungslogik: `npm test` (nutzt `node --test`, keine Abhängigkeiten).
+
+Ende-zu-Ende-Test der Einrichtung (TV und Handy-Seite im selben Chrome, Fake-Kamera): `node tools/setup-smoke.mjs`.
 
 Browser-Test der TV-Seite (Chrome headless, braucht Netz für three.js/PeerJS): `node tools/tv-smoke.mjs [--runs 10] [--full] [--shots DIR]` startet „Tilda fliegt“ mehrfach, lenkt per Tastatur, prüft Draw-Calls, Konsolenfehler und Speicher und startet zum Vergleich das Jump'n'Run. `--full` spielt bis zum Ergebnisbildschirm.
 

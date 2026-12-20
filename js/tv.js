@@ -1,5 +1,5 @@
-// TV: Raum erzeugen, QR anzeigen, PeerJS-Host, Spielauswahl, Tastatur-Fallback.
-// Zustände: Kopplung (QR) → Spielauswahl → Spiel. Bewegungen vom Handy und von der Tastatur
+// TV: Raum erzeugen, QR anzeigen, PeerJS-Host, Einrichtung, Spielauswahl, Tastatur-Fallback.
+// Zustände: Kopplung (QR) → Einrichtung (Kamerabild vom Handy, Umriss) → Spielauswahl → Spiel. Bewegungen vom Handy und von der Tastatur
 // laufen über dieselbe Schnittstelle (dispatch) ins laufende Spiel.
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
 import { ROOM_ALPHABET, ROOM_LENGTH, roomToPeerId } from './config.js';
@@ -7,6 +7,7 @@ import { isGestureType } from './gestures/types.js';
 import { listGames, getGame } from './games/index.js';
 import { createGameLoader } from './games/loader.js';
 import { createGameMenu } from './menu.js';
+import { createSetupView } from './setup-view.js';
 import { createMusicPlayer } from './audio/music.js';
 import { createSfx } from './audio/sfx.js';
 
@@ -21,11 +22,14 @@ const loadingGameEl = document.getElementById('loading-game');
 const menuErrorEl = document.getElementById('menu-error');
 
 let activeConn = null;
+let mediaCall = null; // Kamerabild vom Handy während der Einrichtung
 let current = null; // { def, instance } des laufenden Spiels
 let canvas = null; // Canvas der aktuellen Spielinstanz (frisch pro Start, auch während des Ladens)
 let music = null; // wird erst in einer Nutzeraktion (Spielstart) erzeugt, Autoplay-Regeln
 let sfx = null; // Soundeffekte, teilen den AudioContext der Musik
 const loader = createGameLoader();
+
+const setupView = createSetupView(document.getElementById('setup'));
 
 const menu = createGameMenu({
   root: document.getElementById('menu'),
@@ -78,8 +82,8 @@ function startGame(id) {
     onReady(instance) {
       hideLoading();
       current = { def, instance };
-      // Verbindung während des Ladens verloren (Kopplung sichtbar): pausiert starten.
-      if (!overlay.classList.contains('hidden')) instance.setPaused(true);
+      // Verbindung während des Ladens verloren (Kopplung/Einrichtung sichtbar): pausiert starten.
+      if (!overlay.classList.contains('hidden') || setupView.isOpen) instance.setPaused(true);
     },
     onError(err) {
       console.error(err);
@@ -111,9 +115,66 @@ function dispatch(evt, source) {
 }
 
 function showMenuOrResume() {
-  if (loader.loading) return; // Spiel lädt noch; nach dem Laden entscheidet der Zustand
+  if (loader.loading || setupView.isOpen) return; // Spiel lädt noch; nach dem Laden entscheidet der Zustand
   if (current) current.instance.setPaused(false);
   else menu.show();
+}
+
+// ---------- Einrichtung ----------
+// Das Handy bewertet die Position (js/pose/position.js) und schickt { type: 'SETUP', status,
+// progress, ready }. Der TV bestätigt mit SETUP_DONE (Kanal ist unzuverlässig: das Handy
+// wiederholt ready, bis die Bestätigung ankommt; der TV bestätigt jede späte SETUP-Nachricht).
+
+function startSetup() {
+  menu.hide();
+  setupView.show();
+}
+
+function closeCall() {
+  if (mediaCall) mediaCall.close();
+  mediaCall = null;
+  setupView.setStream(null);
+}
+
+function sendSetupDone() {
+  if (activeConn && activeConn.open) activeConn.send({ type: 'SETUP_DONE' });
+}
+
+function finishSetup() {
+  if (!setupView.isOpen) return;
+  sendSetupDone();
+  closeCall();
+  setupView.hide();
+  showMenuOrResume();
+}
+
+function handleSetupMessage(msg) {
+  if (!setupView.isOpen) {
+    sendSetupDone(); // Bestätigung verloren oder Einrichtung übersprungen
+    return;
+  }
+  setupView.update(msg);
+  if (msg.ready === true) finishSetup();
+}
+
+function handleCall(call) {
+  // Nur das Kamerabild des gekoppelten Handys, nur während der Einrichtung
+  if (!activeConn || call.peer !== activeConn.peer || !setupView.isOpen) {
+    call.close();
+    return;
+  }
+  if (mediaCall && mediaCall !== call) mediaCall.close();
+  mediaCall = call;
+  call.on('stream', (stream) => {
+    if (mediaCall === call && setupView.isOpen) setupView.setStream(stream);
+  });
+  call.on('close', () => {
+    if (mediaCall !== call) return;
+    mediaCall = null;
+    setupView.setStream(null);
+  });
+  call.on('error', (err) => console.warn('call error', err));
+  call.answer(); // nur empfangen, der TV sendet kein Bild
 }
 
 // ---------- Tastatur (Fallback ohne Handy) ----------
@@ -129,6 +190,8 @@ function sendSteer() {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') {
     if (music) music.toggleMuted();
+  } else if (setupView.isOpen) {
+    if (e.code === 'KeyS') finishSetup(); // Erwachsene: Einrichtung überspringen
   } else if (menu.isOpen) {
     return; // in der Auswahl gelten nur Menütasten
   } else if (e.code === 'Escape') {
@@ -195,10 +258,12 @@ function handleConnection(conn) {
   conn.on('open', () => {
     overlay.classList.add('hidden');
     setStatus('Verbunden');
-    showMenuOrResume();
+    startSetup();
   });
   conn.on('data', (msg) => {
-    if (msg && typeof msg.type === 'string') dispatch(msg, 'remote');
+    if (!msg || typeof msg.type !== 'string') return;
+    if (msg.type === 'SETUP') handleSetupMessage(msg);
+    else if (!setupView.isOpen) dispatch(msg, 'remote');
   });
   conn.on('close', () => {
     if (activeConn !== conn) return;
@@ -210,6 +275,8 @@ function handleConnection(conn) {
       dispatch({ type: 'STEER', value: 0 }, 'remote');
       current.instance.setPaused(true);
     }
+    closeCall();
+    setupView.hide();
     menu.hide();
     overlay.classList.remove('hidden');
     setStatus('Verbindung getrennt – bitte erneut scannen');
@@ -227,6 +294,7 @@ function startHost(attempt = 0) {
     setStatus('Warte auf Handy…');
   });
   peer.on('connection', handleConnection);
+  peer.on('call', handleCall);
   peer.on('disconnected', () => {
     // Signaling-Verbindung verloren; bestehende DataChannel bleiben bestehen.
     if (!peer.destroyed) peer.reconnect();

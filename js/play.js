@@ -1,5 +1,8 @@
 // Smartphone-Controller: Kamera, Bewegungserkennung, Wake Lock, PeerJS-Client.
-import { GESTURES, ROOM_LENGTH, roomToPeerId } from './config.js';
+// Einrichtung: Nach Verbindung und Kamerastart geht das Kamerabild per Medienanruf an den TV,
+// dazu die Bewertung der Position (SETUP-Nachrichten). Nach der Bestätigung (SETUP_DONE) endet der Anruf.
+import { GESTURES, SETUP, ROOM_LENGTH, roomToPeerId } from './config.js';
+import { assessPosition, createSetupTracker, HINTS } from './pose/position.js';
 import { createPoseTracker } from './pose/tracker.js';
 import { createFeatureExtractor } from './pose/features.js';
 import { createGestureEngine } from './gestures/index.js';
@@ -46,6 +49,11 @@ const METER_MAX_FACTOR = 2;
 
 let conn = null;
 let peer = null;
+let currentRoom = null;
+let mediaCall = null;
+let setupDone = false;
+let lastSetupSend = 0;
+const setupTracker = createSetupTracker();
 let wakeLock = null;
 
 function setStatus(text, kind = '') {
@@ -59,17 +67,30 @@ function connect(room) {
   room = room.toUpperCase();
   setStatus(`Verbinde mit Raum ${room}…`);
   if (peer) peer.destroy();
+  currentRoom = room;
   peer = new Peer();
   peer.on('open', () => {
     conn = peer.connect(roomToPeerId(room), { reliable: false });
     conn.on('open', () => {
       setStatus(`Verbunden mit ${room}`, 'ok');
       testBtn.disabled = false;
+      setupDone = false;
+      setupTracker.reset();
+      if (!video.srcObject) setPoseStatus('Tippe auf „Kamera starten“ – die Einrichtung siehst du dann am Fernseher.');
+      maybeCallTv();
+    });
+    conn.on('data', (msg) => {
+      if (msg && msg.type === 'SETUP_DONE' && !setupDone) {
+        setupDone = true;
+        closeCall();
+        setPoseStatus('Fertig eingerichtet – los geht’s! Wähle am Fernseher ein Spiel.');
+      }
     });
     conn.on('close', () => {
       setStatus('Verbindung getrennt – TV neu geladen? QR-Code erneut scannen.', 'err');
       testBtn.disabled = true;
       conn = null;
+      closeCall();
     });
     conn.on('error', (err) => setStatus(`Fehler: ${err.message || err}`, 'err'));
   });
@@ -81,6 +102,43 @@ function connect(room) {
     setStatus(msg, 'err');
     testBtn.disabled = true;
   });
+}
+
+// Kamerabild an den TV (nur während der Einrichtung). Der TV nimmt den Anruf nur vom
+// gekoppelten Handy an.
+function maybeCallTv() {
+  const stream = video.srcObject;
+  if (!conn || !conn.open || !stream || setupDone || mediaCall || !peer || !currentRoom) return;
+  const call = peer.call(roomToPeerId(currentRoom), stream);
+  if (!call) return;
+  mediaCall = call;
+  call.on('close', () => {
+    if (mediaCall === call) mediaCall = null;
+  });
+  call.on('error', (err) => console.warn('call error', err));
+}
+
+function closeCall() {
+  if (mediaCall) mediaCall.close();
+  mediaCall = null;
+}
+
+// Position bewerten und (gedrosselt) an den TV melden. Beginnt eine gute Phase, wird die
+// Stehhöhe neu kalibriert (das Kind steht jetzt dort, wo es spielt).
+function updateSetup(landmarks, f, tMs) {
+  if (setupDone || !conn || !conn.open) return;
+  const pos = assessPosition(landmarks);
+  const r = setupTracker.update(pos.status, f.calibrated && !f.calibrating, tMs);
+  if (r.started) {
+    features.reset();
+    engine.reset();
+  }
+  setPoseStatus(`Schau auf den Fernseher: ${HINTS[r.status]}`);
+  const now = performance.now();
+  if (r.ready || now - lastSetupSend >= SETUP.sendIntervalMs) {
+    lastSetupSend = now;
+    conn.send({ type: 'SETUP', status: r.status, progress: r.progress, ready: r.ready });
+  }
 }
 
 // Sendet ein Gesten-Event ({ type, ... }) an den TV.
@@ -140,8 +198,11 @@ const tracker = createPoseTracker(video, {
     fpsCount++;
     const f = features.update(landmarks, tMs);
     engine.update(f);
+    updateSetup(landmarks, f, tMs);
 
-    if (f.calibrating && f.hipsOk) {
+    if (!setupDone && conn && conn.open) {
+      // Hinweise kommen aus updateSetup (Einrichtung läuft am Fernseher)
+    } else if (f.calibrating && f.hipsOk) {
       setPoseStatus(
         f.shouldersOk
           ? `Ruhig hinstellen… ${Math.round(f.calibProgress * 100)} %`
@@ -261,6 +322,7 @@ async function startCamera() {
     if (overlay.width > overlay.height) previewWrap.style.width = '100%';
     features = createFeatureExtractor({ aspect: overlay.width / overlay.height });
     requestWakeLock();
+    maybeCallTv(); // Kamerabild schon während die Erkennung lädt
     startBtn.textContent = 'Kamera läuft';
     setPoseStatus('Lade Körpererkennung… (beim ersten Mal einige MB)');
     try {
@@ -274,6 +336,7 @@ async function startCamera() {
     features.reset();
     engine.reset();
     tracker.start();
+    maybeCallTv();
   } catch (err) {
     startBtn.disabled = false;
     setStatus(`Kamera-Fehler: ${err.message || err.name}`, 'err');

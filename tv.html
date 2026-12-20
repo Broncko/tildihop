@@ -20,6 +20,23 @@
     </div>
   </div>
 
+  <div id="setup" class="overlay setup hidden" data-status="none">
+    <div class="setup-box">
+      <div class="setup-stage">
+        <video id="setup-video" muted playsinline autoplay></video>
+        <svg id="setup-outline" class="setup-outline" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+        <p id="setup-wait" class="setup-wait">Kamera startet am Handy …</p>
+      </div>
+      <div class="setup-side">
+        <h1>Aufstellen</h1>
+        <p class="setup-lead">Stell dich so hin, dass du genau in den Umriss passt.</p>
+        <p id="setup-hint" class="setup-hint" role="status"></p>
+        <div class="setup-progress"><div id="setup-progress-fill"></div></div>
+        <p class="hint">S = Einrichtung überspringen · M = Ton an/aus</p>
+      </div>
+    </div>
+  </div>
+
   <div id="loading" class="overlay hidden">
     <div class="pair-box">
       <h1>Lade …</h1>

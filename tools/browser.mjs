@@ -13,7 +13,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { Escape: 27, Enter: 13, ArrowLeft: 37, ArrowRight: 39, Space: 32 };
 
-export async function openBrowser({ width = 1280, height = 720 } = {}) {
+// fakeCamera: Chrome liefert ein Testbild als Kamera und erlaubt sie ohne Nachfrage.
+export async function openBrowser({ width = 1280, height = 720, fakeCamera = false } = {}) {
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     try {
@@ -35,6 +36,7 @@ export async function openBrowser({ width = 1280, height = 720 } = {}) {
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--window-size=${width},${height}`,
     '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check',
+    ...(fakeCamera ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : []),
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsBrowser = await new Promise((resolve, reject) => {
@@ -51,7 +53,29 @@ export async function openBrowser({ width = 1280, height = 720 } = {}) {
   const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const page = pages.find((p) => p.type === 'page');
 
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  const main = await attachPage(page.webSocketDebuggerUrl, base);
+
+  return {
+    ...main,
+    // Weiterer Tab (z. B. die Handy-Seite neben dem TV)
+    async newPage() {
+      const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' });
+      const info = await res.json();
+      return attachPage(info.webSocketDebuggerUrl, base);
+    },
+    async close() {
+      main.ws.close();
+      chrome.kill();
+      server.close();
+      await sleep(300);
+      await rm(profile, { recursive: true, force: true });
+    },
+  };
+}
+
+// Steuert einen Tab über das DevTools-Protokoll; sammelt Konsolenfehler in errors.
+async function attachPage(wsUrl, base) {
+  const ws = new WebSocket(wsUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   let nextId = 1;
   const pending = new Map();
@@ -85,8 +109,16 @@ export async function openBrowser({ width = 1280, height = 720 } = {}) {
     return r.result.value;
   }
 
+
+  async function evaluate(expr) {
+    const r = await cdp('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(`${expr}: ${r.exceptionDetails.exception?.description}`);
+    return r.result.value;
+  }
+
   return {
     base,
+    ws,
     errors,
     cdp,
     evaluate,
@@ -102,7 +134,10 @@ export async function openBrowser({ width = 1280, height = 720 } = {}) {
       throw new Error(`Zeitüberschreitung: ${what}`);
     },
     async key(code, type = 'press') {
-      const ev = { key: code === 'Space' ? ' ' : code, code, windowsVirtualKeyCode: KEYS[code], nativeVirtualKeyCode: KEYS[code] };
+      const letter = /^Key[A-Z]$/.test(code) ? code.slice(3) : null;
+      const vk = KEYS[code] ?? (letter ? letter.charCodeAt(0) : 0);
+      const keyText = code === 'Space' ? ' ' : letter ? letter.toLowerCase() : code;
+      const ev = { key: keyText, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
       if (type !== 'up') await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
       if (type !== 'down') await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
     },
@@ -115,13 +150,6 @@ export async function openBrowser({ width = 1280, height = 720 } = {}) {
       await cdp('HeapProfiler.collectGarbage');
       const { usedSize } = await cdp('Runtime.getHeapUsage');
       return usedSize / 1048576;
-    },
-    async close() {
-      ws.close();
-      chrome.kill();
-      server.close();
-      await sleep(300);
-      await rm(profile, { recursive: true, force: true });
     },
   };
 }
