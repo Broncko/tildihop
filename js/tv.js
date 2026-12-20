@@ -40,6 +40,9 @@ function showPairing(room) {
   });
 }
 
+// Gesten-Events vom Smartphone → Spielaktionen. Neue Bewegung = neuer Eintrag.
+const EVENT_HANDLERS = new Map([['JUMP', () => game.triggerJump('remote')]]);
+
 function handleConnection(conn) {
   if (activeConn && activeConn !== conn) activeConn.close();
   activeConn = conn;
@@ -48,7 +51,8 @@ function handleConnection(conn) {
     setStatus('Verbunden');
   });
   conn.on('data', (msg) => {
-    if (msg && msg.type === 'JUMP') game.triggerJump('remote');
+    const handler = msg && typeof msg.type === 'string' ? EVENT_HANDLERS.get(msg.type) : null;
+    if (handler) handler(msg);
   });
   conn.on('close', () => {
     if (activeConn !== conn) return;

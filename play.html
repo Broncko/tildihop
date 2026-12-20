@@ -20,6 +20,7 @@
 
     <div class="preview-wrap">
       <video id="preview" playsinline muted autoplay></video>
+      <canvas id="overlay" width="480" height="640" hidden></canvas>
     </div>
 
     <div id="meter" class="meter">
@@ -33,7 +34,9 @@
       <button id="test-jump" class="secondary" disabled>Test-Sprung senden</button>
     </div>
 
-    <p class="hint">Handy quer in 2–3 m Abstand aufstellen, sodass der ganze Körper zu sehen ist. Dann springen!</p>
+    <p id="pose-status" class="hint"></p>
+
+    <p class="hint">Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen, sodass der ganze Körper zu sehen ist – mindestens Schultern bis Hüfte. Dann springen!</p>
   </main>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>

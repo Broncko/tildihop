@@ -91,10 +91,13 @@ button.secondary { background: #dde6ee; }
 }
 
 .preview-wrap {
+  position: relative;
   background: #000;
   border-radius: 12px;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 3 / 4; /* Hochformat; play.js setzt das echte Seitenverhältnis */
+  width: min(100%, 50vh * 3 / 4);
+  margin: 0 auto;
 }
 #preview {
   width: 100%;
@@ -102,6 +105,15 @@ button.secondary { background: #dde6ee; }
   object-fit: cover;
   transform: scaleX(-1);
   display: block;
+}
+
+.preview-wrap #overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(-1);
+  pointer-events: none;
 }
 
 .meter {

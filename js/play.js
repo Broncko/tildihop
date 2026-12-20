@@ -1,11 +1,16 @@
 // Smartphone-Controller: Kamera, Bewegungserkennung, Wake Lock, PeerJS-Client.
-import { MOTION, ROOM_LENGTH, roomToPeerId } from './config.js';
-import { createMotionDetector } from './motion.js';
+import { GESTURES, ROOM_LENGTH, roomToPeerId } from './config.js';
+import { createPoseTracker } from './pose/tracker.js';
+import { createFeatureExtractor } from './pose/features.js';
+import { createGestureEngine } from './gestures/index.js';
+import { createJumpDetector } from './gestures/jump.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
-const triggerFactor = parseFloat(params.get('k')) || MOTION.triggerFactor;
-const baselineNoise = parseFloat(params.get('noise')) || MOTION.baselineNoise;
+const jumpOpts = {
+  minLift: parseFloat(params.get('lift')) || GESTURES.JUMP.minLift,
+  minVel: parseFloat(params.get('vel')) || GESTURES.JUMP.minVel,
+};
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -14,12 +19,15 @@ const meterFill = $('meter-fill');
 const meterMark = $('meter-mark');
 const meter = $('meter');
 const debugEl = $('debug');
+const poseStatusEl = $('pose-status');
+const overlay = $('overlay');
+const previewWrap = document.querySelector('.preview-wrap');
 const startBtn = $('start');
 const testBtn = $('test-jump');
 const joinForm = $('join');
 const roomInput = $('room-input');
 
-// Meter-Skala: Schwellwert liegt bei 50 % der Balkenbreite.
+// Meter-Skala: Auslöse-Höhe (minLift) liegt bei 50 % der Balkenbreite.
 const METER_MAX_FACTOR = 2;
 
 let conn = null;
@@ -61,12 +69,15 @@ function connect(room) {
   });
 }
 
-function sendJump() {
-  if (conn && conn.open) conn.send({ type: 'JUMP', t: Date.now() });
-  meter.classList.remove('flash');
-  void meter.offsetWidth; // Animation neu starten
-  meter.classList.add('flash');
-  if (navigator.vibrate) navigator.vibrate(50);
+// Sendet ein Gesten-Event ({ type, ... }) an den TV.
+function sendEvent(evt) {
+  if (conn && conn.open) conn.send({ ...evt, t: Date.now() });
+  if (evt.type === 'JUMP') {
+    meter.classList.remove('flash');
+    void meter.offsetWidth; // Animation neu starten
+    meter.classList.add('flash');
+    if (navigator.vibrate) navigator.vibrate(50);
+  }
 }
 
 // ---------- Wake Lock ----------
@@ -97,24 +108,77 @@ setInterval(() => {
   fpsCount = 0;
 }, 1000);
 
-const detector = createMotionDetector(video, {
-  baselineNoise,
-  triggerFactor,
-  onJump: sendJump,
-  onFrame: ({ score, topScore, botScore, threshold }) => {
+function setPoseStatus(text) {
+  poseStatusEl.textContent = text;
+}
+
+// Neue Bewegung = Detektor hier ergänzen (siehe js/gestures/).
+const engine = createGestureEngine([createJumpDetector(jumpOpts)], sendEvent);
+let features = createFeatureExtractor({ aspect: 3 / 4 });
+const jumpCfg = engine.detectors[0].cfg;
+
+const tracker = createPoseTracker(video, {
+  onPose(landmarks, tMs) {
     fpsCount++;
-    const pct = Math.min(100, (score / (threshold * METER_MAX_FACTOR)) * 100);
-    meterFill.style.width = `${pct}%`;
+    const f = features.update(landmarks, tMs);
+    engine.update(f);
+
+    if (f.calibrating && f.hipsOk) {
+      setPoseStatus(
+        f.shouldersOk
+          ? `Ruhig hinstellen… ${Math.round(f.calibProgress * 100)} %`
+          : 'Oberkörper (Schultern bis Hüfte) muss im Bild sein.',
+      );
+    } else if (!f.hipsOk) {
+      setPoseStatus('Körper nicht erkannt – weiter weg stellen oder ins Bild treten.');
+    } else {
+      setPoseStatus('Bereit – spring!');
+    }
+
+    const lift = f.valid ? Math.max(0, f.hipLift) : 0;
+    meterFill.style.width = `${Math.min(100, (lift / (jumpCfg.minLift * METER_MAX_FACTOR)) * 100)}%`;
     if (debug) {
+      const n = (v) => (v == null ? '  – ' : v.toFixed(2).padStart(5));
       debugEl.textContent =
-        `top ${topScore.toFixed(3)}  bot ${botScore.toFixed(3)}\n` +
-        `score ${score.toFixed(3)}  thr ${threshold.toFixed(3)}  fps ${fps}\n${cameraInfo}`;
+        `lift ${n(f.hipLift)} (min ${jumpCfg.minLift})  vel ${n(f.hipVel)} (min ${jumpCfg.minVel})\n` +
+        `schulter ${n(f.shoulderLift)}  torso ${n(f.torso)}  fps ${fps}  ${tracker.delegate}\n${cameraInfo}`;
+      drawSkeleton(landmarks);
     }
   },
+  onError: (err) => setPoseStatus(`Erkennungsfehler: ${err.message || err}`),
 });
 
-// 4:3 nutzt meist den vollen Sensor (größtes Sichtfeld); 16:9 würde oben/unten beschneiden.
-const VIDEO_BASE = { width: { ideal: 640 }, height: { ideal: 480 }, aspectRatio: { ideal: 4 / 3 } };
+const BONES = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
+function drawSkeleton(landmarks) {
+  const ctx = overlay.getContext('2d');
+  const { width: W, height: H } = overlay;
+  ctx.clearRect(0, 0, W, H);
+  if (!landmarks) return;
+  ctx.strokeStyle = '#0f0';
+  ctx.fillStyle = '#ff0';
+  ctx.lineWidth = 3;
+  for (const [i, j] of BONES) {
+    const p = landmarks[i];
+    const q = landmarks[j];
+    if (!p || !q || (p.visibility ?? 1) < 0.5 || (q.visibility ?? 1) < 0.5) continue;
+    ctx.beginPath();
+    ctx.moveTo(p.x * W, p.y * H);
+    ctx.lineTo(q.x * W, q.y * H);
+    ctx.stroke();
+  }
+  for (const i of [11, 12, 23, 24, 15, 16, 27, 28]) {
+    const p = landmarks[i];
+    if (p && (p.visibility ?? 1) >= 0.5) ctx.fillRect(p.x * W - 4, p.y * H - 4, 8, 8);
+  }
+}
+
+// Hochformat (Handy steht aufrecht, Kind passt von Kopf bis Fuß ins Bild). 3:4 nutzt meist
+// den vollen Sensor; 9:16 würde seitlich beschneiden. Auf Querformat-Geräten (Laptop) wird
+// 4:3 angefordert.
+const PORTRAIT = window.matchMedia('(orientation: portrait)').matches;
+const VIDEO_BASE = PORTRAIT
+  ? { width: { ideal: 480 }, height: { ideal: 640 }, aspectRatio: { ideal: 3 / 4 } }
+  : { width: { ideal: 640 }, height: { ideal: 480 }, aspectRatio: { ideal: 4 / 3 } };
 const WIDE_LABEL = /ultra.?wide|ultrawide|0[.,]5\s*x|weitwinkel/i;
 
 // Stellt die Kamera so weitwinkelig wie möglich ein: bevorzugt eine Ultraweitwinkel-
@@ -152,16 +216,36 @@ async function widenCamera(stream) {
 async function startCamera() {
   startBtn.disabled = true;
   try {
-    let stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', ...VIDEO_BASE },
-      audio: false,
-    });
-    ({ stream, info: cameraInfo } = await widenCamera(stream));
-    video.srcObject = stream;
+    if (!video.srcObject) {
+      let stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', ...VIDEO_BASE },
+        audio: false,
+      });
+      ({ stream, info: cameraInfo } = await widenCamera(stream));
+      video.srcObject = stream;
+    }
     await video.play();
-    detector.start();
+    // Seitenverhältnis des echten Streams (für Torso-Länge und Debug-Skelett).
+    overlay.width = video.videoWidth || 480;
+    overlay.height = video.videoHeight || 640;
+    // Vorschau im echten Seitenverhältnis (Querformat-Streams, z. B. Laptop, füllen die Breite).
+    previewWrap.style.aspectRatio = `${overlay.width} / ${overlay.height}`;
+    if (overlay.width > overlay.height) previewWrap.style.width = '100%';
+    features = createFeatureExtractor({ aspect: overlay.width / overlay.height });
     requestWakeLock();
     startBtn.textContent = 'Kamera läuft';
+    setPoseStatus('Lade Körpererkennung… (beim ersten Mal einige MB)');
+    try {
+      await tracker.load();
+    } catch (err) {
+      setPoseStatus(`Körpererkennung konnte nicht geladen werden: ${err.message || err}`);
+      startBtn.disabled = false;
+      startBtn.textContent = 'Erneut versuchen';
+      return;
+    }
+    features.reset();
+    engine.reset();
+    tracker.start();
   } catch (err) {
     startBtn.disabled = false;
     setStatus(`Kamera-Fehler: ${err.message || err.name}`, 'err');
@@ -171,9 +255,12 @@ async function startCamera() {
 // ---------- UI ----------
 
 meterMark.style.left = `${100 / METER_MAX_FACTOR}%`;
-if (debug) debugEl.hidden = false;
+if (debug) {
+  debugEl.hidden = false;
+  overlay.hidden = false;
+}
 startBtn.addEventListener('click', startCamera);
-testBtn.addEventListener('click', sendJump);
+testBtn.addEventListener('click', () => sendEvent({ type: 'JUMP' }));
 
 joinForm.addEventListener('submit', (e) => {
   e.preventDefault();

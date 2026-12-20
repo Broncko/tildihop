@@ -73,23 +73,14 @@ Das System trennt **Sensorik/Steuerung** (Smartphone) und **Darstellung/Spiellog
 
 ---
 
-## 4. Motion-Detection-Algorithmus (Prototyp)
+## 4. Motion-Detection-Algorithmus
 
-Um Rechenleistung auf älteren Smartphones zu schonen und ohne ML-Modell auszukommen, nutzt der Prototyp eine **Frame-Differenz-Analyse** auf einer stark herunterskalierten Zeichenfläche.
+Die ursprüngliche Frame-Differenz (Pixelzählung oben/unten) löste bei Armwedeln und Hintergrundbewegung aus und hing stark vom Aufbau ab. Sie wurde durch **Pose-Tracking** ersetzt; Details und Begründung: [docs/motion-detection-plan.md](docs/motion-detection-plan.md).
 
-1. **Downsampling:** Aktueller Video-Frame wird auf ein Offscreen-Canvas (`96 × 72 px`) gezeichnet.
-2. **Pixel-Differenz:** Vergleich der RGB-Werte zwischen aktuellem Frame und `prevFrame`.
-3. **Vertikale Gewichtung:** Das Bild wird bei `55 %` der Höhe geteilt:
-   * `topScore`: Normalisierte Bewegungsintensität in der oberen Bildhälfte.
-   * `botScore`: Normalisierte Bewegungsintensität in der unteren Bildhälfte.
-   * Kombinierter Score:
-
-     $$
-     \text{score} = \max(0,\; \text{topScore} - 0.6 \cdot \text{botScore})
-     $$
-4. **Trigger-Bedingung & Cooldown:**
-   * Sprung wird ausgelöst, wenn $\text{score} > \text{baselineNoise} \cdot 3.2$ (Standardwert `baselineNoise = 0.04`).
-   * Nach jedem Trigger gilt ein **Cooldown von `550 ms`**, um Doppel-Auslösungen während der Landung zu unterbinden.
+1. **Tracking** (`js/pose/tracker.js`): MediaPipe `PoseLandmarker` (Lite) auf dem Kamerabild, dynamisch vom CDN geladen.
+2. **Messwerte** (`js/pose/features.js`): Hüft-/Schulterhöhe, auf Torso-Längen normiert, mit zeitbasierter Glättung. Stehhöhe wird ca. 1 s kalibriert und im Stand nachgeführt.
+3. **Gesten** (`js/gestures/`): ein Detektor pro Bewegung mit Schnittstelle `update(features) → Event | null`. Sprung: Hüfte klar über der Stehhöhe, kurz zuvor schnell aufwärts, Schultern steigen mit; wieder scharf erst bei Landung.
+4. **Übertragung:** Events `{ type, ... }` per DataChannel, auf dem TV über eine Handler-Tabelle ausgewertet.
 
 ---
 
@@ -99,7 +90,7 @@ Um Rechenleistung auf älteren Smartphones zu schonen und ohne ML-Modell auszuko
 | :--- | :--- | :--- |
 | **Netzwerk / WLAN** | WebRTC kann hinter restriktiven Firewalls oder Gäste-WLANs (Client-Isolation) fehlschlagen. | Für das Heimnetz in der Regel unproblematisch; langfristig ggf. optionaler TURN/WebSocket-Fallback. |
 | **Licht & Hintergrund** | Frame-Differenz reagiert auf flackernde Lampen, Schatten oder Personen im Hintergrund. | Ausbau auf automatische Rausch-Kalibrierung oder Wechsel zu leichtgewichtigem Pose-Tracking. |
-| **Fehltrigger durch Arme** | Starkes Armewedeln erhöht `topScore` und kann ungewollte Sprünge auslösen. | Smartphone quer mit ca. 2–3 m Abstand aufstellen, sodass der gesamte Körper sichtbar ist. |
+| **Fehltrigger durch Arme** | Starkes Armewedeln erhöht `topScore` und kann ungewollte Sprünge auslösen. | Smartphone hochkant mit ca. 2–3 m Abstand aufstellen, sodass der gesamte Körper sichtbar ist. |
 | **Browser-Kompatibilität** | Ältere Smart-TV-Browser haben teils eingeschränkte WebRTC- oder Performance-Unterstützung. | Schlanke Canvas-Grafik ohne komplexe CSS-Effekte; kurze Domain/Lesezeichen zum einfachen Aufruf. |
 
 ---
