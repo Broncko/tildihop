@@ -7,6 +7,7 @@ import { isGestureType } from './gestures/types.js';
 import { listGames, getGame } from './games/index.js';
 import { createGameLoader } from './games/loader.js';
 import { createGameMenu } from './menu.js';
+import { actionOf, createLongPress } from './input/keys.js';
 import { createSetupView } from './setup-view.js';
 import { createMusicPlayer } from './audio/music.js';
 import { createSfx } from './audio/sfx.js';
@@ -177,59 +178,97 @@ function handleCall(call) {
   call.answer(); // nur empfangen, der TV sendet kein Bild
 }
 
-// ---------- Tastatur (Fallback ohne Handy) ----------
+// ---------- Tastatur und Fernbedienung ----------
+// Zuordnung der Tasten zu Aktionen in js/input/keys.js (Steuerkreuz, OK, Zurück, Play/Pause …).
 
-// ← / → (oder A / D) lenken: gedrückt = −1 / +1, beide oder keine = 0.
+// ◀ / ▶ lenken: gedrückt = −1 / +1, beide oder keine = 0.
 const steerKeys = { left: false, right: false };
-const STEER_KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+const okLong = createLongPress(800); // OK lange drücken = Einrichtung überspringen
 
 function sendSteer() {
   dispatch({ type: 'STEER', value: (steerKeys.right ? 1 : 0) - (steerKeys.left ? 1 : 0) }, 'local');
 }
 
+const pairingVisible = () => !overlay.classList.contains('hidden');
+
+// Zurück-Taste der Fernbedienung = „Zurück“ im Browser. Ein eigener Verlaufseintrag fängt sie ab,
+// damit sie die Seite nicht verlässt. Eintragen nur bei einer Nutzeraktion (Tastendruck, Klick):
+// Browser überspringen Einträge ohne Nutzeraktion beim Zurückgehen.
+function armBack() {
+  if (!(history.state && history.state.tildihop)) history.pushState({ tildihop: true }, '');
+}
+
+function goBack() {
+  if (current || loader.loading) leaveGame(); // Spiel oder Ladevorgang → Spielauswahl
+  // In Einrichtung und Spielauswahl bleibt Zurück ohne Wirkung (beenden mit der Home-Taste).
+}
+
+window.addEventListener('popstate', () => {
+  goBack();
+  // auf dem Kopplungsbild ohne Verbindung darf das nächste Zurück die Seite verlassen
+});
+
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM') {
+  const action = actionOf(e);
+  if (action) armBack();
+  if (action === 'mute') {
+    e.preventDefault();
     if (music) music.toggleMuted();
   } else if (setupView.isOpen) {
-    if (e.code === 'KeyS') finishSetup(); // Erwachsene: Einrichtung überspringen
+    if (action) e.preventDefault();
+    // Erwachsene: Einrichtung überspringen (OK lange drücken, Tastatur: S)
+    if ((action === 'ok' && okLong.press(performance.now())) || e.code === 'KeyS') finishSetup();
+  } else if (pairingVisible()) {
+    if (action === 'ok') {
+      e.preventDefault(); // ohne Handy weiter (Tastatur/Fernbedienung)
+      overlay.classList.add('hidden');
+      showMenuOrResume();
+    }
   } else if (menu.isOpen) {
-    return; // in der Auswahl gelten nur Menütasten
-  } else if (e.code === 'Escape') {
-    if (current || loader.loading) leaveGame(); // auch während des Ladens abbrechen
-  } else if (!current) {
-    return; // ohne laufendes Spiel (Kopplung, Ladeanzeige) keine Spielbewegungen
-  } else if (e.code === 'Space') {
+    if (action === 'back') e.preventDefault(); // in der Auswahl gelten nur Menütasten
+  } else if (action === 'back') {
     e.preventDefault();
-    dispatch({ type: 'JUMP' }, 'local');
-  } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+    goBack(); // auch während des Ladens abbrechen
+  } else if (!current) {
+    // ohne laufendes Spiel (Ladeanzeige) keine Spielbewegungen
+  } else if (action === 'up') {
+    e.preventDefault();
+    if (!e.repeat) dispatch({ type: 'JUMP' }, 'local');
+  } else if (action === 'down') {
     e.preventDefault();
     dispatch({ type: 'DUCK', active: true }, 'local');
-  } else if (STEER_KEYS[e.code]) {
+  } else if (action === 'left' || action === 'right') {
     e.preventDefault();
     if (e.repeat) return;
-    steerKeys[STEER_KEYS[e.code]] = true;
+    steerKeys[action] = true;
     sendSteer();
   }
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'ArrowDown' || e.code === 'KeyS') dispatch({ type: 'DUCK', active: false }, 'local');
-  else if (STEER_KEYS[e.code] && steerKeys[STEER_KEYS[e.code]]) {
-    steerKeys[STEER_KEYS[e.code]] = false;
+  const action = actionOf(e);
+  if (action === 'ok') {
+    if (okLong.release(performance.now()) && setupView.isOpen) finishSetup();
+  } else if (action === 'down') dispatch({ type: 'DUCK', active: false }, 'local');
+  else if ((action === 'left' || action === 'right') && steerKeys[action]) {
+    steerKeys[action] = false;
     sendSteer();
   }
 });
 // Fenster verliert den Fokus: losgelassene Tasten kommen nicht mehr an.
 window.addEventListener('blur', () => {
+  okLong.release(0);
   if (!steerKeys.left && !steerKeys.right) return;
   steerKeys.left = steerKeys.right = false;
   sendSteer();
 });
 
-// Klick auf den Kopplungs-Hinweis: ohne Handy weiterspielen (Tastatur).
+// Klick auf den Kopplungs-Hinweis: ohne Handy weiterspielen (Tastatur, Maus).
 overlay.addEventListener('click', () => {
+  armBack();
   overlay.classList.add('hidden');
   showMenuOrResume();
 });
+document.addEventListener('click', armBack); // jede Klick-Aktion (z. B. Spielkarte) sichert Zurück ab
 
 function randomRoom() {
   let s = '';

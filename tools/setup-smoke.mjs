@@ -1,8 +1,8 @@
 // Ende-zu-Ende-Test der Einrichtung am TV (Chrome headless, zwei Tabs, Fake-Kamera):
 //   node tools/setup-smoke.mjs [--shots DIR]
 // TV-Seite öffnen → Handy-Seite mit dem Raum-Code verbinden und Kamera starten → TV zeigt das
-// Kamerabild mit Umriss und Hinweis, die Spielauswahl bleibt gesperrt → S überspringt →
-// Auswahl offen, das Handy erhält die Bestätigung und beendet den Videoanruf.
+// Kamerabild mit Umriss und Hinweis, die Spielauswahl bleibt gesperrt → OK lange drücken überspringt →
+// Auswahl offen (OK lange drücken), das Handy erhält die Bestätigung und beendet den Videoanruf.
 // Die Fake-Kamera zeigt keine Person; die Freigabe über eine gute Position prüfen die Unit-Tests
 // (test/position.test.mjs). Braucht Netz (PeerJS-Signaling, MediaPipe vom CDN).
 import { join } from 'node:path';
@@ -48,9 +48,15 @@ try {
   check(await b.evaluate(`!(${MENU_OPEN})`), 'Ohne gute Position bleibt die Spielauswahl gesperrt');
   if (SHOTS) await b.screenshot(join(SHOTS, 'setup.png'));
 
-  await b.key('KeyS');
-  await b.waitFor(MENU_OPEN, 5000, 'S überspringt die Einrichtung');
-  check(await b.evaluate(`!(${SETUP_OPEN})`), 'S: Einrichtung zu, Spielauswahl offen');
+  // Kurz OK drücken darf nichts überspringen, langes Drücken (≥ 0,8 s) schon
+  await b.key('Enter');
+  await sleep(300);
+  check(await b.evaluate(SETUP_OPEN), 'Kurzes OK: Einrichtung bleibt offen');
+  await b.key('Enter', 'down');
+  await sleep(1000);
+  await b.key('Enter', 'up');
+  await b.waitFor(MENU_OPEN, 5000, 'OK lange drücken überspringt die Einrichtung');
+  check(await b.evaluate(`!(${SETUP_OPEN})`), 'OK lange gedrückt: Einrichtung zu, Spielauswahl offen');
   await phone.waitFor("document.body.dataset.setup === 'done'", 10000, 'Handy erhält die Bestätigung');
   check(true, 'Handy erhält die Bestätigung und beendet die Einrichtung');
   check(await b.evaluate("!document.getElementById('setup-video').srcObject"), 'Videostrom am TV beendet');

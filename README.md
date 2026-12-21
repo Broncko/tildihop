@@ -9,7 +9,19 @@ Backendfreies Browser-Jump'n'Run für Kinder: Das Spiel läuft auf dem Fernseher
 3. Am Handy **„Kamera starten“** tippen und Kamera erlauben.
 4. Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen. Der **Fernseher** zeigt jetzt das Kamerabild mit einem Umriss: so hinstellen, dass man hineinpasst. Der Umriss ist grau (niemand erkannt), orange (Position falsch, der Text sagt, wohin) oder grün (gut). Nach 1,5 s in grüner Position (dabei wird die Stehhöhe kalibriert) geht es zur **Spielauswahl**. `S` am TV überspringt die Einrichtung.
 
-Am TV springt die Figur auch per **Leertaste**, geduckt wird mit **Pfeil runter** (gedrückt halten). „Test-Sprung senden“ am Handy prüft die Verbindung ohne Kamera.
+Ohne Handy lässt sich alles mit der **Fernbedienung** (oder Tastatur) bedienen:
+
+| Fernbedienung | Tastatur | Wirkung |
+| :--- | :--- | :--- |
+| OK | Enter | Kopplungsbild: ohne Handy weiter · Auswahl: Spiel starten · Ergebnis: nochmal |
+| OK lange drücken (≥ 0,8 s) | S | Einrichtung überspringen |
+| ▲ | Pfeil hoch, Leertaste, W | Springen |
+| ▼ (halten) | Pfeil runter, S | Ducken |
+| ◀ ▶ | Pfeile, A/D | Auswahl wechseln, Lenken |
+| Zurück | Esc, Rücktaste | zur Spielauswahl (verlässt die Seite nicht) |
+| ⏯ oder Menü | M | Ton an/aus |
+
+Die Zuordnung steht zentral in `js/input/keys.js` (erkennt `code`, `key` und `keyCode`, weil TV-Browser sie unterschiedlich liefern). Welche Werte eine Fernbedienung tatsächlich sendet, zeigt `docs/spikes/fernbedienung.html`. „Test-Sprung senden“ am Handy prüft die Verbindung ohne Kamera.
 
 ## Lokal testen
 
@@ -28,7 +40,7 @@ Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Beweg
 
 **Grafik** (#16, Vergleichsbilder in `docs/images/flight-gfx/`): Low-Poly-Stil mit Vertex-Farben und kantiger Schattierung, Kantenglättung und filmischem Tone Mapping, Himmel mit Farbverlauf und Sonne, Hügel außerhalb der Flugbahn (`js/flight/decor.js`), Wolken, Windräder, Vogelschwärme, weiche Blob-Schatten und Partikel (Ring-Funkeln, Crash-Rauch, Kondensstreifen; `js/flight/particles.js`). Die Kamera wackelt beim Crash, der Bildwinkel wächst mit dem Tempo. Geometrien entstehen aus Primitiven (`js/flight/models.js`), jede Objektart bleibt ein `InstancedMesh` (ca. 35 Draw-Calls), kein Post-Processing. Qualitätsstufen: `?quality=low` (ohne Kantenglättung, Wolken, Vögel und Kondensstreifen), `?aa=0` (nur ohne Kantenglättung), `?quality=high` erzwingt die hohe Stufe. Automatisch: Liegt die Bildrate nach dem Start 4 s lang unter 45 FPS, schaltet das Spiel die Effekte ab und startet beim nächsten Mal mit `quality=low` (gemerkt in `localStorage`). `?seed=123` erzeugt immer dieselbe Welt; `node tools/flight-shot.mjs <ordner> [seed]` nimmt damit Vergleichsbilder auf. Figur „Tilda im Flugzeug“ aus Primitiven (`js/characters/tilda-plane.js`, Vorschau der Posen: `docs/figures/tilda-plane.html`), Musik „Himmelsflug“ und Soundeffekte für Ring, Crash und Spielende (`js/audio/sfx.js`).
 
-Ablauf am TV: QR-Code scannen → **Einrichtung** (Kamerabild vom Handy per WebRTC-Medienanruf, Umriss, Positionsbewertung aus `js/pose/position.js`) → **Spielauswahl** (zeigt den Raum-Code) (← → und Enter/OK, oder Klick) → Spiel. `Esc` führt zurück zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
+Ablauf am TV: QR-Code scannen → **Einrichtung** (Kamerabild vom Handy per WebRTC-Medienanruf, Umriss, Positionsbewertung aus `js/pose/position.js`) → **Spielauswahl** (zeigt den Raum-Code) (◀ ▶ und OK, oder Klick) → Spiel. Zurück (bzw. `Esc`) führt zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
 
 ## Musik
 

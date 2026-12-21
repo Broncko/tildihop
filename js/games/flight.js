@@ -5,6 +5,7 @@ import { FLIGHT as F, FLIGHT_VIEW as V, THREE_URL } from '../config.js';
 import { getCharacter } from '../characters/index.js';
 import { createFlightState, setSteer, advance, restart, resetClock } from '../flight/state.js';
 import { createFpsGuard } from '../flight/fps-guard.js';
+import { actionOf } from '../input/keys.js';
 
 const BEST_KEY = 'tildihop.flight.best';
 const QUALITY_KEY = 'tildihop.flight.quality'; // 'low', wenn das Gerät zu langsam war
@@ -182,7 +183,7 @@ export const flight = {
     }
 
     function onKey(e) {
-      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && state.phase === 'over' && !paused) {
+      if (actionOf(e) === 'ok' && state.phase === 'over' && !paused) {
         e.preventDefault();
         newGame();
       }

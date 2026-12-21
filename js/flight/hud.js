@@ -16,7 +16,7 @@ export function createFlightHud(anchor) {
         <h1 data-r="title"></h1>
         <p class="fh-final"><strong data-r="final">0</strong> Punkte</p>
         <p data-r="best"></p>
-        <p class="hint">Enter/OK oder Arme ausbreiten = nochmal · Esc = Spielauswahl</p>
+        <p class="hint">OK oder Arme ausbreiten = nochmal · Zurück = Spielauswahl</p>
       </div>
     </div>`;
   const ref = (k) => root.querySelector(`[data-r="${k}"]`);

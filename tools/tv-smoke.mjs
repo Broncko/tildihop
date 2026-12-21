@@ -34,7 +34,7 @@ const check = (ok, text) => {
 try {
   await goto('tv.html?debug=1');
   await waitFor("document.readyState === 'complete' && !!document.querySelector('.game-card')", 20000, 'TV-Seite geladen');
-  await evaluate("document.getElementById('overlay').click()");
+  await key('Enter'); // OK auf der Fernbedienung: ohne Handy weiter
   await waitFor(MENU_OPEN, 5000, 'Spielauswahl offen');
   check(true, 'TV-Seite geladen, Spielauswahl offen');
   await waitFor("/^[A-Z2-9]{4}$/.test(document.getElementById('menu-room').textContent)", 15000, 'Raum-Code in der Spielauswahl');
@@ -77,6 +77,15 @@ try {
   const heapEnd = await heapMB();
   console.log(`  JS-Heap nach Lauf 1: ${heapAfterFirst.toFixed(1)} MB, nach Lauf ${RUNS}: ${heapEnd.toFixed(1)} MB, Draw-Calls max ${maxCalls}`);
   check(heapEnd - heapAfterFirst < 5, `Speicher wächst nicht (Δ ${(heapEnd - heapAfterFirst).toFixed(1)} MB < 5 MB)`);
+
+  // Zurück-Taste der Fernbedienung (= Browser-Zurück) im Spiel: zur Auswahl, Seite bleibt
+  await evaluate("document.querySelector('.game-card[data-id=flight]').click()");
+  await waitFor(IN_FLIGHT, 30000, 'Start für Zurück-Test');
+  await key('ArrowUp'); // Nutzeraktion im Spiel
+  await evaluate('history.back()');
+  await waitFor(MENU_OPEN, 5000, 'Zurück führt zur Spielauswahl');
+  await sleep(300);
+  check(await evaluate("location.pathname.endsWith('tv.html') && " + CLEAN), 'Zurück-Taste: Spielauswahl, Seite nicht verlassen');
 
   // Esc während des Ladens
   await evaluate("document.querySelector('.game-card[data-id=flight]').click()");

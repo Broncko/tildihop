@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tildihop – Tastentest Fernbedienung</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1a28; color: #fff; font: 24px system-ui, sans-serif; }
+    main { padding: 3vh 4vw; display: grid; grid-template-columns: 1fr 1fr; gap: 3vw; height: 100%; box-sizing: border-box; }
+    h1 { margin: 0 0 0.3em; font-size: 40px; }
+    .hint { color: #9fb3c4; font-size: 20px; }
+    #last { font-size: 34px; background: #ffffff14; border-radius: 16px; padding: 18px 24px; line-height: 1.5; }
+    #last b { color: #ffb300; }
+    #log { list-style: none; margin: 0; padding: 0; font: 20px ui-monospace, monospace; overflow: hidden; }
+    #log li { padding: 4px 0; border-bottom: 1px solid #ffffff1a; }
+    #log li.back { color: #ff9800; }
+    #ua { font-size: 14px; color: #6f8597; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <!-- Zeigt, welche Werte die Tasten der Fernbedienung im TV-Browser liefern (für #18).
+       Bitte nacheinander drücken: Steuerkreuz hoch/runter/links/rechts, OK (auch lange), Zurück,
+       Menü, Play/Pause, Vor/Zurückspulen. Die Zurück-Taste wird abgefangen und protokolliert. -->
+  <main>
+    <section>
+      <h1>Tastentest Fernbedienung</h1>
+      <p class="hint">Bitte jede Taste einmal drücken: Steuerkreuz ▲ ▼ ◀ ▶, OK (auch einmal lange), Zurück, Menü, ⏯, ⏪ ⏩. Danach Foto vom Bildschirm machen.</p>
+      <div id="last">Noch keine Taste gedrückt</div>
+      <p id="ua"></p>
+    </section>
+    <section>
+      <ul id="log"></ul>
+    </section>
+  </main>
+  <script type="module">
+    import { actionOf } from '../../js/input/keys.js';
+    const last = document.getElementById('last');
+    const log = document.getElementById('log');
+    document.getElementById('ua').textContent = navigator.userAgent;
+    const seen = new Map();
+
+    function add(text, cls = '') {
+      const li = document.createElement('li');
+      li.textContent = text;
+      li.className = cls;
+      log.prepend(li);
+      while (log.children.length > 28) log.lastChild.remove();
+    }
+
+    function arm() {
+      if (!(history.state && history.state.keytest)) history.pushState({ keytest: true }, '');
+    }
+
+    function onKey(e) {
+      e.preventDefault();
+      arm();
+      const action = actionOf(e) || '–';
+      const fields = `key="${e.key}" code="${e.code}" keyCode=${e.keyCode}${e.repeat ? ' (wiederholt)' : ''}`;
+      if (e.type === 'keydown') {
+        last.innerHTML = '';
+        for (const [k, v] of [['Aktion', action], ['key', e.key], ['code', e.code || '(leer)'], ['keyCode', e.keyCode], ['which', e.which]]) {
+          const line = document.createElement('div');
+          line.append(`${k}: `);
+          const b = document.createElement('b');
+          b.textContent = String(v);
+          line.append(b);
+          last.append(line);
+        }
+        seen.set(`${e.key}|${e.code}|${e.keyCode}`, action);
+      }
+      add(`${e.type.padEnd(7)} ${fields} → ${action}`);
+    }
+
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('popstate', () => {
+      add('Zurück (Browser-Verlauf, popstate) – abgefangen', 'back');
+      last.textContent = 'Zurück-Taste: als Browser-Zurück (popstate) erkannt';
+    });
+    document.addEventListener('click', arm);
+  </script>
+</body>
+</html>
