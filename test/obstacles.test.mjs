@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME } from '../js/config.js';
 import { playerBox, collides, jumpCue } from '../js/collision.js';
-import { KINDS, kindsOfType, makeObstacle } from '../js/obstacles.js';
+import { KINDS, BOSS_KINDS, kindsOfType, makeObstacle } from '../js/obstacles.js';
 
 const stand = { x: 180, y: GAME.groundY - 72, w: 56, h: 72 };
 
@@ -54,7 +54,9 @@ test('der Balken mit Warnleiste ist entfernt (#24)', () => {
   assert.equal(KINDS.some((k) => k.id === 'beam'), false);
 });
 
-for (const k of kindsOfType('jump')) {
+const every = (type) => [...KINDS, ...BOSS_KINDS].filter((k) => k.type === type);
+
+for (const k of every('jump')) {
   test(`Springen-Hindernis "${k.id}": stehend/geduckt Treffer, in allen Maßen überspringbar`, () => {
     for (const o of extremes(k)) {
       const mid = { ...o, x: stand.x + (stand.w - o.w) / 2 }; // mittig unter der Figur
@@ -65,7 +67,7 @@ for (const k of kindsOfType('jump')) {
   });
 }
 
-for (const k of kindsOfType('duck')) {
+for (const k of every('duck')) {
   test(`Ducken-Hindernis "${k.id}": stehend Treffer, geduckt frei, nicht überspringbar`, () => {
     for (const o of extremes(k)) {
       assert.equal(collides(playerBox(stand, false), o), true, 'stehend trifft');
