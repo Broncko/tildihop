@@ -48,7 +48,13 @@ Die Spielmusik wird live per WebAudio synthetisiert (`js/audio/`, Stücke als Da
 
 ## Hindernisse
 
-`js/obstacles.js` enthält alle Hindernis-Arten. **Springen** (am Boden): Block, Stein, Kaktus, Abgrund. **Ducken** (nicht überspringbar): Vogelschwarm, Flugzeug, Gewitterwolke. Vogelschwarm und Flugzeug fliegen etwas schneller als die Welt. Weil die Bewegungserkennung Latenz hat, verzeihen Boden-Hindernisse mehr (`jumpForgivenessX/Y` in `js/config.js`), und über ihnen erscheint rechtzeitig „Spring!“. Neue Art = Eintrag in `KINDS`; `npm test` simuliert Sprünge und prüft, dass Springen-Hindernisse in allen Maßen überspringbar und Ducken-Hindernisse nur geduckt passierbar sind.
+`js/obstacles.js` enthält alle Hindernis-Arten. **Springen** (am Boden): Block, Stein, Kaktus, Abgrund, Baumstamm, Fass, Igel, Schneemann. **Ducken** (nicht überspringbar): Vogelschwarm, Flugzeug, Gewitterwolke, Fledermäuse, Zeppelin, UFO, Bienenschwarm, Rakete. Vogelschwarm und Flugzeug fliegen etwas schneller als die Welt. Weil die Bewegungserkennung Latenz hat, verzeihen Boden-Hindernisse mehr (`jumpForgivenessX/Y` in `js/config.js`), und über ihnen erscheint rechtzeitig „Spring!“. Neue Art = Eintrag in `KINDS`; `npm test` simuliert Sprünge und prüft, dass Springen-Hindernisse in allen Maßen überspringbar und Ducken-Hindernisse nur geduckt passierbar sind.
+
+## Level (Jump'n'Run)
+
+Nach 8 überstandenen Hindernissen beginnt das nächste Level (`js/levels.js`): Das Tempo steigt (bis 9,5), die Abstände werden kürzer, und jedes normale Level schaltet ein neues Hindernis zum Springen und eins zum Ducken frei (ab Level 9 sind alle 8 je Typ da). Ein Treffer kostet 2 Schritte Fortschritt und die Punkte dieses Levels, das Level bleibt. Fanfare und eine schnellere, vollere Musik zeigen den Aufstieg.
+
+Jedes 5. Level ist ein **Endgegner** (`js/bosses.js`) mit eigener Figur, eigenen Geschossen und eigenem Stück: Troll Rumpel (5), Drache Funki (10), Robo Klonk (15), Krake Blubba (20), Geist Huhu (25), danach von vorn. Er ist besiegt, wenn 8 seiner Angriffe überstanden sind.
 
 ## Spielfiguren
 

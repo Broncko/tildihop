@@ -2,11 +2,17 @@
 import { GAME } from './config.js';
 import { getCharacter, drawCharacter } from './characters/index.js';
 import { playerBox, collides, jumpCue } from './collision.js';
-import { spawnObstacle, drawObstacle } from './obstacles.js';
+import { spawnKind, drawObstacle, kindsOfType, BOSS_KINDS } from './obstacles.js';
+import { BOSSES } from './bosses.js';
+import {
+  LEVELS, isBossLevel, bossIndex, levelSpeed, levelSpawnRange, unlockedCount,
+  pickKind, createProgress, passObstacle, hitObstacle,
+} from './levels.js';
 
 const STEP_MS = 1000 / 60;
 
-export function createGame(canvas, { character: characterId } = {}) {
+// onEvent({ type: 'level', level, boss }) meldet jedes neue Level (boss = Endgegner oder null).
+export function createGame(canvas, { character: characterId, level: startLevel = 1, onEvent = () => {} } = {}) {
   const character = getCharacter(characterId);
   const ctx = canvas.getContext('2d');
   const W = GAME.width;
@@ -25,6 +31,11 @@ export function createGame(canvas, { character: characterId } = {}) {
   let remoteFrames = 0;  // Anzeige „Sprung vom Handy“
   let groundOffset = 0;
   let animFrame = 0;     // Animationszähler der Figur (60/s)
+  const progress = createProgress(startLevel);
+  let levelStartScore = 0;
+  let bannerFrames = 150; // Einblendung zum Levelbeginn
+  let boss = null;        // Endgegner des Levels oder null
+  let bossFrames = 0;     // Bilder seit seinem Auftritt
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -41,6 +52,23 @@ export function createGame(canvas, { character: characterId } = {}) {
   let paused = false;
   let destroyed = false;
   let rafId = null;
+
+  function startLevelNow() {
+    boss = isBossLevel(progress.level) ? BOSSES[bossIndex(progress.level, BOSSES.length)] : null;
+    bossFrames = 0;
+    bannerFrames = 150;
+    levelStartScore = score;
+    nextSpawnIn = 120; // Zeit zum Lesen der Einblendung
+    onEvent({ type: 'level', level: progress.level, boss });
+  }
+
+  function spawn(type) {
+    if (boss) {
+      const kind = BOSS_KINDS.find((k) => k.id === `${boss.id}-${type === 'jump' ? 'shot' : 'wave'}`);
+      return spawnKind(kind, W - 260, levelSpeed(progress.level)); // fliegt vom Endgegner los
+    }
+    return spawnKind(pickKind(kindsOfType(type), progress.level), W + 10, levelSpeed(progress.level));
+  }
 
   function randInt(min, max) {
     return min + Math.floor(Math.random() * (max - min + 1));
@@ -81,25 +109,31 @@ export function createGame(canvas, { character: characterId } = {}) {
     // Hindernisse
     if (--nextSpawnIn <= 0) {
       const type = Math.random() < GAME.overheadChance ? 'duck' : 'jump';
-      obstacles.push(spawnObstacle(type, W + 10));
-      nextSpawnIn = randInt(GAME.spawnMinFrames, GAME.spawnMaxFrames);
+      obstacles.push({ ...spawn(type), level: progress.level });
+      nextSpawnIn = randInt(...levelSpawnRange(progress.level));
       if (type !== lastType) nextSpawnIn += GAME.typeChangeGapFrames; // landen, dann ducken (oder umgekehrt)
       lastType = type;
     }
+    const speed = levelSpeed(progress.level);
+    let levelUp = false;
     for (const o of obstacles) {
-      o.x -= GAME.speed + o.speedBonus;
+      o.x -= speed + o.speedBonus;
       o.age++;
       if (!o.passed && o.x + o.w < player.x) {
         o.passed = true;
         score++;
         best = Math.max(best, score);
+        // Nur Hindernisse des laufenden Levels zählen (Nachzügler nicht)
+        if (o.level === progress.level && passObstacle(progress)) levelUp = true;
       }
     }
     obstacles = obstacles.filter((o) => o.x + o.w > -20);
+    if (levelUp) startLevelNow();
 
     const box = playerBox(player, isDucking());
     if (obstacles.some((o) => collides(box, o))) {
-      score = 0;
+      score = levelStartScore; // Level bleibt, nur etwas Fortschritt geht verloren
+      hitObstacle(progress);
       obstacles = [];
       nextSpawnIn = 90;
       lastType = 'jump';
@@ -107,7 +141,9 @@ export function createGame(canvas, { character: characterId } = {}) {
     }
 
     animFrame++;
-    groundOffset = (groundOffset + GAME.speed) % 40;
+    groundOffset = (groundOffset + speed) % 40;
+    if (boss) bossFrames++;
+    if (bannerFrames > 0) bannerFrames--;
     if (flashFrames > 0) flashFrames--;
     if (remoteFrames > 0) remoteFrames--;
     if (remoteDuckFrames > 0) remoteDuckFrames--;
@@ -129,6 +165,9 @@ export function createGame(canvas, { character: characterId } = {}) {
     ctx.fillStyle = '#7a4d24';
     for (let x = -groundOffset; x < W; x += 40) ctx.fillRect(x, GAME.groundY + 40, 20, 8);
 
+    // Endgegner fährt von rechts herein
+    if (boss) boss.draw(ctx, W - 150 + Math.max(0, 60 - bossFrames) * 6, GAME.groundY, bossFrames);
+
     // Hindernisse
     for (const o of obstacles) drawObstacle(ctx, o, { W, H });
 
@@ -139,7 +178,7 @@ export function createGame(canvas, { character: characterId } = {}) {
     drawCharacter(character, ctx, pose, { x: b.x, y: b.y, w: b.w, h: b.h, frame: animFrame, vy: player.vy });
 
     // Absprung-Hinweis (#23): Pfeil über dem Hindernis, solange die Figur noch am Boden ist
-    const cue = player.onGround && jumpCue(player, obstacles);
+    const cue = player.onGround && jumpCue(player, obstacles, levelSpeed(progress.level));
     if (cue) {
       const cx = cue.x + cue.w / 2;
       const top = Math.min(cue.y, GAME.groundY - 40) - 24 - Math.abs(Math.sin(animFrame * 0.2)) * 12;
@@ -160,6 +199,41 @@ export function createGame(canvas, { character: characterId } = {}) {
     ctx.fillText(String(score), W - 40, 90);
     ctx.font = '28px system-ui, sans-serif';
     ctx.fillText(`Rekord: ${best}`, W - 40, 130);
+
+    // Level und Fortschritt (beim Endgegner: seine Kraft)
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#123';
+    ctx.font = 'bold 36px system-ui, sans-serif';
+    ctx.fillText(boss ? `Level ${progress.level} · ${boss.name}` : `Level ${progress.level}`, W / 2, 52);
+    const share = progress.done / LEVELS.obstaclesPerLevel;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(W / 2 - 150, 68, 300, 16);
+    ctx.fillStyle = boss ? '#d9483b' : '#2f9e44';
+    ctx.fillRect(W / 2 - 150, 68, 300 * (boss ? 1 - share : share), 16);
+
+    if (bannerFrames > 0) {
+      let title = `Level ${progress.level}`;
+      let sub = 'Los geht’s!';
+      if (boss) {
+        title = `Endgegner: ${boss.name}`;
+        sub = 'Spring und duck dich, bis er aufgibt!';
+      } else if (progress.level > 1) {
+        const news = ['jump', 'duck']
+          .map((t) => kindsOfType(t))
+          .filter((kinds) => unlockedCount(progress.level, kinds.length) > unlockedCount(progress.level - 1, kinds.length))
+          .map((kinds) => kinds[unlockedCount(progress.level, kinds.length) - 1].name);
+        sub = news.length ? `Neu: ${news.join(' und ')}` : 'Jetzt noch schneller!';
+      }
+      ctx.lineWidth = 10;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#123';
+      ctx.fillStyle = '#ffd23f';
+      for (const [text, size, y] of [[title, 72, 220], [sub, 40, 285]]) {
+        ctx.font = `bold ${size}px system-ui, sans-serif`;
+        ctx.strokeText(text, W / 2, y);
+        ctx.fillText(text, W / 2, y);
+      }
+    }
 
     if (remoteFrames > 0) {
       ctx.textAlign = 'left';
@@ -195,6 +269,7 @@ export function createGame(canvas, { character: characterId } = {}) {
     draw();
     rafId = requestAnimationFrame(loop);
   }
+  if (startLevel > 1) startLevelNow();
   rafId = requestAnimationFrame(loop);
 
   return {
