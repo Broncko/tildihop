@@ -178,7 +178,7 @@ export const flight = {
           fpsSince = now;
         }
         const q = view.reduced ? (quality === 'low' ? 'niedrig' : 'reduziert') : 'hoch';
-        hud.setDebug(`${fps.toFixed(0)} FPS · ${view.drawCalls} Draw-Calls · ${view.particles} Partikel · Qualität ${q} · Steuer ${state.steer.toFixed(2)}`);
+        hud.setDebug(`${fps.toFixed(0)} FPS · ${view.drawCalls} Draw-Calls · ${view.particles} Partikel · ${view.animals} Tiere · Qualität ${q} · Steuer ${state.steer.toFixed(2)}`);
       }
     }
 

@@ -180,3 +180,103 @@ export function bird(THREE) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   return mergeParts(THREE, [{ geo: g, color: PALETTE.bird }]);
 }
+
+// ---------------------------------------------------------------- Tiere (#20)
+// Blickrichtung +x, Füße auf y = 0, Maße in Metern (etwas größer als echt, damit man sie von oben erkennt).
+const ANIMAL = {
+  cowWhite: 0xf4f1ea, cowBlack: 0x2b2b2b, pink: 0xf2a5a5, horn: 0xe8dcc0,
+  horse: 0x8b5a2b, mane: 0x3b2416, hoof: 0x2a2018,
+  hen: 0xfaf7f0, comb: 0xd9342b, beak: 0xf0b030, leg: 0xe8902a,
+  dog: 0xb07a45, dogLight: 0xf2e2c8, nose: 0x1e1e1e,
+  cat: 0xe08a3c, catDark: 0xa85a20,
+};
+const rbox = (THREE, w, h, d, x, y, z, rz = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z);
+
+export function cow(THREE) {
+  const c = ANIMAL;
+  const parts = [
+    { geo: box(THREE, 2.0, 1.0, 0.9, 0, 0.7, 0), color: c.cowWhite },
+    { geo: box(THREE, 0.6, 0.55, 0.94, -0.35, 0.95, 0), color: c.cowBlack },
+    { geo: box(THREE, 0.45, 0.4, 0.94, 0.55, 0.75, 0), color: c.cowBlack },
+    { geo: box(THREE, 0.5, 0.06, 0.5, 0.1, 1.68, 0.1), color: c.cowBlack },
+    { geo: box(THREE, 0.6, 0.58, 0.54, 1.3, 1.0, 0), color: c.cowWhite },
+    { geo: box(THREE, 0.26, 0.34, 0.5, 1.68, 0.98, 0), color: c.pink },
+    { geo: box(THREE, 0.1, 0.1, 0.58, 1.48, 1.35, 0), color: c.cowBlack },
+    { geo: box(THREE, 0.3, 0.2, 0.3, -0.35, 0.5, 0), color: c.pink },
+    { geo: rbox(THREE, 0.07, 0.75, 0.07, -1.05, 1.15, 0, -0.25), color: c.cowBlack },
+  ];
+  for (const z of [-0.3, 0.3]) {
+    parts.push({ geo: box(THREE, 0.08, 0.26, 0.08, 1.25, 1.56, z * 0.75), color: c.horn });
+    parts.push({ geo: box(THREE, 0.12, 0.16, 0.26, 1.15, 1.38, z * 1.35), color: c.cowBlack });
+    for (const x of [-0.7, 0.7]) {
+      parts.push({ geo: box(THREE, 0.22, 0.58, 0.22, x, 0.12, z), color: c.cowWhite });
+      parts.push({ geo: box(THREE, 0.24, 0.12, 0.24, x, 0, z), color: c.cowBlack });
+    }
+  }
+  return mergeParts(THREE, parts);
+}
+
+export function horse(THREE) {
+  const c = ANIMAL;
+  const parts = [
+    { geo: box(THREE, 2.0, 0.85, 0.75, 0, 1.15, 0), color: c.horse },
+    { geo: rbox(THREE, 0.42, 1.0, 0.42, 1.0, 2.1, 0, -0.55), color: c.horse },
+    { geo: rbox(THREE, 0.16, 1.0, 0.46, 0.86, 2.18, 0, -0.55), color: c.mane },
+    { geo: rbox(THREE, 0.8, 0.36, 0.36, 1.48, 2.42, 0, -0.35), color: c.horse },
+    { geo: rbox(THREE, 0.18, 0.85, 0.2, -1.08, 1.45, 0, -0.35), color: c.mane },
+  ];
+  for (const z of [-0.26, 0.26]) {
+    parts.push({ geo: box(THREE, 0.08, 0.2, 0.08, 1.25, 2.72, z * 0.5), color: c.horse });
+    for (const x of [-0.75, 0.75]) {
+      parts.push({ geo: box(THREE, 0.18, 1.02, 0.18, x, 0.14, z), color: c.horse });
+      parts.push({ geo: box(THREE, 0.2, 0.14, 0.2, x, 0, z), color: c.hoof });
+    }
+  }
+  return mergeParts(THREE, parts);
+}
+
+export function chicken(THREE) {
+  const c = ANIMAL;
+  return mergeParts(THREE, [
+    { geo: new THREE.IcosahedronGeometry(0.32, 0).scale(1.25, 1, 1).translate(0, 0.48, 0), color: c.hen },
+    { geo: new THREE.IcosahedronGeometry(0.17, 0).translate(0.34, 0.82, 0), color: c.hen },
+    { geo: box(THREE, 0.16, 0.12, 0.05, 0.33, 0.95, 0), color: c.comb },
+    { geo: box(THREE, 0.05, 0.1, 0.05, 0.44, 0.66, 0), color: c.comb },
+    { geo: new THREE.ConeGeometry(0.06, 0.16, 5).rotateZ(-Math.PI / 2).translate(0.54, 0.8, 0), color: c.beak },
+    { geo: rbox(THREE, 0.14, 0.34, 0.26, -0.38, 0.68, 0, 0.5), color: c.hen },
+    { geo: box(THREE, 0.04, 0.22, 0.04, 0.03, 0, -0.1), color: c.leg },
+    { geo: box(THREE, 0.04, 0.22, 0.04, 0.03, 0, 0.1), color: c.leg },
+  ]);
+}
+
+export function dog(THREE) {
+  const c = ANIMAL;
+  const parts = [
+    { geo: box(THREE, 0.95, 0.4, 0.38, 0, 0.42, 0), color: c.dog },
+    { geo: box(THREE, 0.5, 0.12, 0.4, 0.15, 0.4, 0), color: c.dogLight },
+    { geo: box(THREE, 0.38, 0.34, 0.32, 0.58, 0.7, 0), color: c.dog },
+    { geo: box(THREE, 0.22, 0.16, 0.2, 0.82, 0.7, 0), color: c.dogLight },
+    { geo: box(THREE, 0.06, 0.07, 0.08, 0.94, 0.8, 0), color: c.nose },
+    { geo: rbox(THREE, 0.07, 0.38, 0.07, -0.52, 0.85, 0, 0.6), color: c.dog },
+  ];
+  for (const z of [-0.13, 0.13]) {
+    parts.push({ geo: box(THREE, 0.1, 0.2, 0.06, 0.52, 0.98, z * 1.1), color: 0x7a4f2a });
+    for (const x of [-0.33, 0.33]) parts.push({ geo: box(THREE, 0.1, 0.44, 0.1, x, 0, z), color: c.dog });
+  }
+  return mergeParts(THREE, parts);
+}
+
+export function cat(THREE) {
+  const c = ANIMAL;
+  const parts = [
+    { geo: box(THREE, 0.62, 0.26, 0.24, 0, 0.24, 0), color: c.cat },
+    { geo: box(THREE, 0.14, 0.27, 0.25, -0.1, 0.24, 0), color: c.catDark },
+    { geo: new THREE.IcosahedronGeometry(0.16, 0).translate(0.38, 0.52, 0), color: c.cat },
+    { geo: rbox(THREE, 0.06, 0.42, 0.06, -0.38, 0.5, 0, 0.35), color: c.catDark },
+  ];
+  for (const z of [-0.08, 0.08]) {
+    parts.push({ geo: new THREE.ConeGeometry(0.06, 0.13, 4).translate(0.38, 0.7, z), color: c.catDark });
+    for (const x of [-0.22, 0.22]) parts.push({ geo: box(THREE, 0.07, 0.25, 0.07, x, 0, z * 1.2), color: c.cat });
+  }
+  return mergeParts(THREE, parts);
+}

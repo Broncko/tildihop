@@ -10,6 +10,7 @@ import { FLIGHT as F, FLIGHT_VIEW as V } from '../config.js';
 import { animateCharacter } from '../characters/index.js';
 import { terrainHeight, terrainColor, decorFor } from './decor.js';
 import { createParticlePool, EFFECTS } from './particles.js';
+import { animalsFor, catsFor, animalPose, houseWallHeight } from './animals.js';
 import * as M from './models.js';
 
 const ROOF_COLORS = [0xd0503f, 0xb5643c, 0x5c6f82, 0xc77d3a];
@@ -151,6 +152,12 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
   instanced('rotor', M.millRotor(THREE), lambert(), 12);
   instanced('ring', new THREE.TorusGeometry(1, 0.13, 8, 28),
     new THREE.MeshLambertMaterial({ color: 0xffc928, emissive: 0x8a5a00, emissiveIntensity: 0.6, flatShading: true }));
+  // Tiere (#20): je Art ein InstancedMesh, Positionen pro Bild
+  instanced('cow', M.cow(THREE), lambert(), 48);
+  instanced('horse', M.horse(THREE), lambert(), 32);
+  instanced('chicken', M.chicken(THREE), lambert(), 64);
+  instanced('dog', M.dog(THREE), lambert(), 16);
+  instanced('cat', M.cat(THREE), lambert(), 16);
   const flatMat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...opts });
   const flatPlane = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   instanced('field', flatPlane(), flatMat(0xffffff), 64);
@@ -174,6 +181,7 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
   const blobTex = new THREE.CanvasTexture(blobCanvas);
   const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   instanced('blob', flatPlane(), blobMat, 96);
+  instanced('ablob', flatPlane(), blobMat, 160); // Schatten der Tiere (wandern mit)
   const planeShadow = new THREE.Mesh(flatPlane(), blobMat);
   planeShadow.scale.set(4.5, 1, 3.5);
   scene.add(planeShadow);
@@ -208,10 +216,12 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
   const STATIC = ['pine', 'leaf', 'house', 'roof', 'pillar', 'deck', 'mountain', 'field', 'bank', 'river', 'mill', 'cloud', 'mist', 'blob'];
   let rings = [];
   let mills = [];
+  let animals = [];
   function rebuild(state) {
     for (const n of STATIC) if (kinds[n]) kinds[n].count = 0;
     rings = [];
     mills = [];
+    animals = [];
     for (const o of state.objects) {
       const turn = (o.id % 7) * 0.9;
       switch (o.kind) {
@@ -223,7 +233,7 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
           break;
         }
         case 'house': {
-          const tall = 1 + (o.id % 2) * 0.22;
+          const tall = houseWallHeight(o) / 7;
           put('house', o.x, 0, o.z, 1, tall, 1, pick(WALL_TINTS, o.id));
           put('roof', o.x, 7 * tall, o.z, 2 * o.hw + 0.8, 3.6, 2 * o.hd + 0.8, pick(ROOF_COLORS, o.id));
           put('blob', o.x + 1, 0, o.z - 1, 2 * o.hw + 5, 1, 2 * o.hd + 5);
@@ -252,12 +262,16 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
       const d = decorFor(state.seed, i);
       for (const f of d.fields) put('field', f.x, 0, f.z, f.w, 1, f.d, FIELD_COLORS[f.color]);
       for (const c of d.clouds) put(c.low ? 'mist' : 'cloud', c.x, c.y, c.z, c.s * 1.6, c.s, c.s * 1.2, 0xffffff, c.x * 0.1);
+      const z0 = i * F.chunkLength;
+      const near = state.objects.filter((o) => o.z > z0 - 8 && o.z < z0 + F.chunkLength + 8 && (o.solid || o.kind === 'bridge'));
+      animals.push(...animalsFor(state.seed, i, near));
       for (const w of d.windmills) {
         put('mill', w.x, 0, w.z, 1, 1, 1);
         put('blob', w.x, 0, w.z, 4, 1, 4);
         mills.push(w);
       }
     }
+    animals.push(...catsFor(state.objects.filter((o) => o.kind === 'house')));
     buildTerrain(state.seed, Math.max(0, state.chunk - F.behindChunks - 1) * F.chunkLength);
     finish(STATIC);
   }
@@ -271,6 +285,23 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
     }
     kinds.ring.material.emissiveIntensity = 0.5 + Math.sin(t * 5) * 0.25;
     finish(['ring']);
+  }
+
+  // spielzeughaft vergrößert, damit man die Tiere aus Flughöhe erkennt
+  const ANIMAL_SCALE = { cow: 1.5, horse: 1.5, chicken: 2.2, dog: 1.8, cat: 2.0 };
+  const SHADOW = { cow: [3, 1.6], horse: [3, 1.4], chicken: [1.1, 0.9], dog: [1.5, 0.8] };
+  const ANIMAL_KINDS = ['cow', 'horse', 'chicken', 'dog', 'cat', 'ablob'];
+  function updateAnimals(t) {
+    for (const n of ANIMAL_KINDS) kinds[n].count = 0;
+    for (const a of animals) {
+      const q = animalPose(a, t);
+      const k = ANIMAL_SCALE[a.kind];
+      // Modell schaut nach +x; yaw (Welt) entspricht der Drehung um die Hochachse, pitch nickt nach vorn
+      put(a.kind, q.x, q.y, q.z, k, k, k, 0xffffff, q.yaw, -q.pitch);
+      const sh = SHADOW[a.kind];
+      if (sh) put('ablob', q.x, 0, q.z, sh[0] * k, 1, sh[1] * k, 0xffffff, q.yaw);
+    }
+    finish(ANIMAL_KINDS);
   }
 
   function updateMills(t) {
@@ -363,6 +394,7 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
       }
       updateRings(t);
       updateMills(t);
+      updateAnimals(t);
       updateBirds(state, t, dt);
 
       plane.position.set(state.x, V.flyY, -state.z);
@@ -441,6 +473,10 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
 
     get reduced() {
       return reduced;
+    },
+
+    get animals() {
+      return animals.length;
     },
 
     get particles() {
