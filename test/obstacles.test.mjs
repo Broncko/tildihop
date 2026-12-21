@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME } from '../js/config.js';
-import { playerBox, collides } from '../js/collision.js';
+import { playerBox, collides, jumpCue } from '../js/collision.js';
 import { KINDS, kindsOfType, makeObstacle } from '../js/obstacles.js';
 
 const stand = { x: 180, y: GAME.groundY - 72, w: 56, h: 72 };
@@ -57,8 +57,9 @@ test('der Balken mit Warnleiste ist entfernt (#24)', () => {
 for (const k of kindsOfType('jump')) {
   test(`Springen-Hindernis "${k.id}": stehend/geduckt Treffer, in allen Maßen überspringbar`, () => {
     for (const o of extremes(k)) {
-      assert.equal(collides(playerBox(stand, false), o), true, 'stehend trifft');
-      assert.equal(collides(playerBox(stand, true), o), true, 'Ducken hilft nicht');
+      const mid = { ...o, x: stand.x + (stand.w - o.w) / 2 }; // mittig unter der Figur
+      assert.equal(collides(playerBox(stand, false), mid), true, 'stehend trifft');
+      assert.equal(collides(playerBox(stand, true), mid), true, 'Ducken hilft nicht');
       assert.ok(jumpable(o), `nicht überspringbar: w=${o.w} h=${o.h}`);
     }
   });
@@ -74,3 +75,39 @@ for (const k of kindsOfType('duck')) {
     }
   });
 }
+
+// Zeitfenster für den Absprung (#23): vom ersten bis zum letzten Bild, in dem er noch rettet.
+const windowMs = (o) => {
+  const contact = stand.x + stand.w - 2 * GAME.hitboxShrink - GAME.jumpForgivenessX;
+  let frames = 0;
+  for (let x0 = contact; x0 < stand.x + 900; x0++) if (jumpClears(o, x0)) frames++;
+  return (frames / (GAME.speed + o.speedBonus) / 60) * 1000;
+};
+
+test('Sprung-Toleranz: jedes Boden-Hindernis lässt mindestens 370 ms Spielraum (#23)', () => {
+  for (const k of kindsOfType('jump')) {
+    for (const o of extremes(k)) assert.ok(windowMs(o) >= 370, `${k.id} w=${o.w} h=${o.h}: ${windowMs(o)} ms`);
+  }
+});
+
+test('Sprung-Toleranz: stehenbleiben trifft jedes Boden-Hindernis, egal in welcher Lage (#23)', () => {
+  for (const k of kindsOfType('jump')) {
+    for (const o of extremes(k)) {
+      for (let phase = 0; phase < GAME.speed; phase++) {
+        let hit = false;
+        for (let x = 600 + phase; x > 0; x -= GAME.speed) hit ||= collides(stand, { ...o, x });
+        assert.ok(hit, `${k.id} w=${o.w} h=${o.h} rutscht durch (Phase ${phase})`);
+      }
+    }
+  }
+});
+
+test('Spring-Hinweis: nur für Boden-Hindernisse kurz vor der Figur', () => {
+  const front = stand.x + stand.w;
+  const at = (type, x) => ({ type, x, w: 50 });
+  const near = at('jump', front + 100);
+  assert.equal(jumpCue(stand, [near]), near);
+  assert.equal(jumpCue(stand, [at('jump', front + 500)]), null);
+  assert.equal(jumpCue(stand, [at('jump', stand.x - 60)]), null);
+  assert.equal(jumpCue(stand, [at('duck', front + 100)]), null);
+});

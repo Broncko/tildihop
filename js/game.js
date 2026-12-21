@@ -1,7 +1,7 @@
 // Spiellogik + Rendering des Auto-Runners (ohne Netzwerk).
 import { GAME } from './config.js';
 import { getCharacter, drawCharacter } from './characters/index.js';
-import { playerBox, collides } from './collision.js';
+import { playerBox, collides, jumpCue } from './collision.js';
 import { spawnObstacle, drawObstacle } from './obstacles.js';
 
 const STEP_MS = 1000 / 60;
@@ -137,6 +137,21 @@ export function createGame(canvas, { character: characterId } = {}) {
     const pose = ducking ? 'duck' : player.onGround ? 'run' : 'jump';
     const b = playerBox(player, ducking);
     drawCharacter(character, ctx, pose, { x: b.x, y: b.y, w: b.w, h: b.h, frame: animFrame, vy: player.vy });
+
+    // Absprung-Hinweis (#23): Pfeil über dem Hindernis, solange die Figur noch am Boden ist
+    const cue = player.onGround && jumpCue(player, obstacles);
+    if (cue) {
+      const cx = cue.x + cue.w / 2;
+      const top = Math.min(cue.y, GAME.groundY - 40) - 24 - Math.abs(Math.sin(animFrame * 0.2)) * 12;
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 44px system-ui, sans-serif';
+      ctx.lineWidth = 8;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#123';
+      ctx.fillStyle = '#ffd23f';
+      ctx.strokeText('⬆ Spring!', cx, top);
+      ctx.fillText('⬆ Spring!', cx, top);
+    }
 
     // Score
     ctx.fillStyle = '#123';
