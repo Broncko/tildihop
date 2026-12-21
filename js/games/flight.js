@@ -60,7 +60,7 @@ export const flight = {
   music: 'skyflight',
 
   /**
-   * env = { characterId?, music?, sfx? } – sfx (js/audio/sfx.js): crash(), ring(), gameOver().
+   * env = { characterId?, music?, sfx? } – sfx (js/audio/sfx.js): crash(), ring(), gameOver(), levelUp(), timeUp().
    * Liefert die gemeinsame Instanz-Schnittstelle: handleGesture, setPaused, destroy.
    */
   async create(canvas, env = {}) {
@@ -90,7 +90,9 @@ export const flight = {
     const debug = params.get('debug') === '1';
     // ?seed=123: feste Welt (Screenshots, Vergleiche); sonst zufällig
     const fixedSeed = Number.isInteger(Number(params.get('seed'))) && params.has('seed') ? Number(params.get('seed')) : null;
-    const state = createFlightState(fixedSeed === null ? {} : { seed: fixedSeed });
+    // ?level=3: mit Level 3 beginnen (Testen der Schwierigkeit)
+    const startLevel = Math.max(1, Math.floor(Number(params.get('level'))) || 1);
+    const state = createFlightState({ level: startLevel, ...(fixedSeed === null ? {} : { seed: fixedSeed }) });
     const fpsGuard = quality === 'high' && !forced ? createFpsGuard({ minFps: V.autoLowFps }) : null;
     let best = readBest();
     let paused = false;
@@ -117,6 +119,8 @@ export const flight = {
       restart(state, fixedSeed ?? Math.floor(Math.random() * 2 ** 31));
       view.reset();
       hud.hideResult();
+      hud.banner('Level 1', 'Los geht’s!');
+      if (music && music.setIntensity) { music.setIntensity(1); music.setTension(false); }
       pose = 'fly';
       poseUntil = 0;
     }
@@ -134,6 +138,17 @@ export const flight = {
           pose = 'crash';
           poseFrom = now;
           poseUntil = now + POSE_MS.crash;
+        } else if (e.type === 'timeup') {
+          sound('timeUp');
+          if (music && music.setTension) music.setTension(true);
+          hud.banner('Zeit um!', 'Flieg durch den Zielring!');
+        } else if (e.type === 'level') {
+          sound('levelUp');
+          if (music && music.setIntensity) { music.setTension(false); music.setIntensity(e.level); }
+          hud.banner(`Level ${e.level}`, `${e.hit ? 'Volltreffer' : 'Geschafft'}! +${e.bonus} · Jetzt wird’s schneller!`);
+          pose = 'celebrate';
+          poseFrom = now;
+          poseUntil = now + POSE_MS.celebrate * 2;
         } else if (e.type === 'gameover') {
           const record = e.score > best;
           if (record) {
@@ -142,7 +157,8 @@ export const flight = {
           }
           overAt = now;
           sound('gameOver');
-          hud.showResult({ score: e.score, best, record });
+          if (music && music.setTension) music.setTension(false);
+          hud.showResult({ score: e.score, best, record, level: state.level });
         }
       }
     }
@@ -169,6 +185,7 @@ export const flight = {
 
       hud.setScore(state.score);
       hud.setLives(state.lives, F.lives);
+      hud.setClock(state.level, state.levelMs);
       hud.showHint(state.phase === 'playing' && !armsActive(now) && !keyboardUsed);
       if (debug) {
         fpsFrames++;
@@ -190,7 +207,11 @@ export const flight = {
     }
     window.addEventListener('keydown', onKey);
 
-    if (music) music.play(this.music);
+    if (music) {
+      music.play(this.music);
+      if (music.setIntensity) music.setIntensity(state.level); // ?level=3
+    }
+    hud.banner(`Level ${state.level}`, 'Los geht’s!');
     rafId = requestAnimationFrame(frame);
 
     return {

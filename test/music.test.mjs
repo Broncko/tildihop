@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMusicPlayer, midiToFreq } from '../js/audio/music.js';
+import { createMusicPlayer, midiToFreq, intensityBpm, intensityTranspose } from '../js/audio/music.js';
 import { TRACKS } from '../js/audio/tracks.js';
 import { createSfx } from '../js/audio/sfx.js';
 
@@ -18,7 +18,8 @@ function fakeAudio() {
       return g;
     },
     createOscillator() {
-      const o = { type: '', frequency: param(), connect() {}, start(t) { log.started.push({ kind: 'osc', type: o.type, t }); }, stop() {} };
+      const frequency = { ...param(), setValueAtTime(v) { o.f = o.f ?? v; } };
+      const o = { type: '', frequency, connect() {}, start(t) { log.started.push({ kind: 'osc', type: o.type, t, f: o.f }); }, stop() {} };
       return o;
     },
     createBufferSource() { return { connect() {}, start(t) { log.started.push({ kind: 'noise', t }); }, stop() {} }; },
@@ -174,4 +175,74 @@ test('Soundeffekte: viele Ringe kurz hintereinander überlagern sich ohne Fehler
     sfx.gameOver();
   });
   assert.ok(a.log.started.length >= 20 * 4);
+});
+
+test('Soundeffekte: Level-Fanfare und Zeit-um-Signal planen mehrere Töne', () => {
+  const { a, sfx } = sfxSetup();
+  sfx.levelUp();
+  const n = a.log.started.length;
+  assert.ok(n >= 4);
+  sfx.timeUp();
+  assert.ok(a.log.started.length - n >= 2);
+});
+
+// Eine Schleife des Stücks auf Stufe n abspielen (Zeit von Hand vorstellen), Ereignisse zählen.
+function loopAt(n, { tension = false } = {}) {
+  const a = fakeAudio();
+  const m = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  m.play('skyflight');
+  m.setIntensity(n);
+  m.setTension(tension);
+  const t = TRACKS.skyflight;
+  const loopS = (t.steps * 60) / intensityBpm(t.bpm, n) / 4;
+  // erster Takt kann noch auf Stufe 1 laufen: einen Takt vorlaufen, dann eine Schleife messen
+  for (let x = 0; x < 2 * loopS + 1; x += 0.05) { a.ctx.currentTime = x; m.tick(); }
+  const t0 = loopS / 2, t1 = t0 + loopS;
+  const ev = a.log.started.filter((e) => e.t >= t0 && e.t < t1);
+  return { m, ev, osc: ev.filter((e) => e.kind === 'osc'), noise: ev.filter((e) => e.kind === 'noise') };
+}
+
+test('Musik-Steigerung: je Level schneller und höher, gedeckelt', () => {
+  assert.equal(intensityBpm(124, 1), 124);
+  for (let l = 1; l < 12; l++) {
+    assert.ok(intensityBpm(124, l + 1) >= intensityBpm(124, l));
+    assert.ok(intensityTranspose(l + 1) >= intensityTranspose(l));
+  }
+  assert.ok(intensityBpm(124, 2) > 124);
+  assert.ok(intensityBpm(124, 99) <= 124 * 1.3 + 1e-9);
+  assert.ok(intensityTranspose(2) > 0);
+  // höchster Ton bleibt im hörbaren, angenehmen Bereich
+  const top = Math.max(...TRACKS.skyflight.lead.filter((n) => n != null)) + intensityTranspose(99);
+  assert.ok(top <= 96);
+});
+
+test('Musik-Steigerung: höhere Stufe = mehr Schichten pro Schleife, transponiert', () => {
+  const counts = [1, 2, 3, 4, 5].map((n) => loopAt(n));
+  for (let i = 1; i < counts.length; i++) {
+    assert.ok(counts[i].ev.length > counts[i - 1].ev.length, `Stufe ${i + 1} dichter als ${i}`);
+  }
+  assert.ok(counts[2].osc.some((e) => e.type === 'square'), 'Stufe 3: Arpeggio');
+  // Stufe 1: Melodie-Grundton der Partitur; Stufe 2: eine Tonart höher
+  const lead1 = counts[0].osc.filter((e) => e.type === 'triangle').map((e) => e.f);
+  const lead2 = counts[1].osc.filter((e) => e.type === 'triangle').map((e) => e.f);
+  assert.ok(lead1.some((f) => Math.abs(f - midiToFreq(76)) < 1e-6));
+  assert.ok(lead2.some((f) => Math.abs(f - midiToFreq(76 + intensityTranspose(2))) < 1e-6));
+  const score = [...TRACKS.skyflight.lead, ...TRACKS.skyflight.bass].filter((n) => n != null);
+  const isScore = (f, tr) => score.some((n) => Math.abs(f - midiToFreq(n + tr)) < 1e-6);
+  assert.ok(lead2.every((f) => isScore(f, intensityTranspose(2))), 'alle Töne transponiert');
+  assert.ok(!lead2.every((f) => isScore(f, 0)), 'nicht mehr in der Ausgangstonart');
+});
+
+test('Musik-Steigerung: Wechsel erst am Taktanfang, play() setzt zurück; Wirbel', () => {
+  const a = fakeAudio();
+  const m = createMusicPlayer({ createContext: a.createContext, autoTick: false });
+  m.play('skyflight');
+  m.setIntensity(3);
+  assert.equal(m.intensity, 3);
+  m.play('skyflight');
+  assert.equal(m.intensity, 1);
+  assert.equal(m.tension, false);
+  const plain = loopAt(2).noise.length;
+  const roll = loopAt(2, { tension: true }).noise.length;
+  assert.ok(roll - plain >= TRACKS.skyflight.steps * 0.9, 'Wirbel: Schlag auf jedem Schritt');
 });

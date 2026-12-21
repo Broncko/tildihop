@@ -1,11 +1,16 @@
 // Welt von "Tilda fliegt": Abschnitte (Chunks) deterministisch aus einem Seed (ohne DOM, ohne three.js).
-// Objekt: { id, kind, x, z, solid, ... }; kind = 'tree' | 'house' | 'pillar' | 'bridge' | 'ring' | 'mountain'.
+// Objekt: { id, kind, x, z, solid, ... }; kind = 'tree' | 'house' | 'pillar' | 'bridge' | 'ring' | 'finish' | 'mountain'.
 //  - solid: true  → Hindernis (tree: shape 'circle' mit r; house/pillar: shape 'rect' mit hw/hd)
 //  - bridge: Fahrbahn über der Flughöhe (solid: false, w = Breite quer, d = Tiefe); die Pfeiler
 //    sind eigene 'pillar'-Objekte. Zwischen den Pfeilern liegt der Korridor.
 //  - ring: r = Radius, collected (wird vom Spielzustand gesetzt)
+//  - finish: Zielring am Levelende (r = Radius, collected), allein in seinem Abschnitt (keine Hindernisse)
 //  - mountain: Kulisse außerhalb der Bahn (solid: false), h = Höhe, r = Fußradius
 // z ist absolut (Weltkoordinate). id = Abschnitt * 100 + laufende Nummer, stabil für Instanzen.
+//
+// Level (#21): Jeder Abschnitt gehört zu einem Level (chunk.level), das die Schwierigkeit bestimmt
+// (mehr Hindernisse, mehr Brücken). addFinish(i, nextLevel) macht Abschnitt i zum Zielabschnitt;
+// alle Abschnitte dahinter gehören zu nextLevel. i muss hinter allen bereits erzeugten Abschnitten liegen.
 import { FLIGHT as F } from '../config.js';
 
 export function mulberry32(a) {
@@ -27,7 +32,10 @@ function rngFor(seed, index, salt) {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const between = (r, a, b) => a + r() * (b - a);
 
-export function createWorld(seed) {
+export function createWorld(seed, { level = 1 } = {}) {
+  const levels = [{ from: 0, level }]; // ab Abschnitt from gilt level (aufsteigend)
+  const finishes = new Set();
+  let built = -1; // höchster bereits erzeugter Abschnitt
   const centers = [0]; // Korridormitte je Abschnitt (Index 0 = Start, immer mittig)
   const cache = new Map();
 
@@ -42,11 +50,20 @@ export function createWorld(seed) {
     return centers[i];
   }
 
+  function segmentOf(i) {
+    let seg = levels[0];
+    for (const l of levels) if (l.from <= i) seg = l;
+    return seg;
+  }
+
   function build(i) {
     const z0 = i * F.chunkLength;
     const c = centerOf(i);
     const objects = [];
-    const chunk = { index: i, z0, z1: z0 + F.chunkLength, corridorX: c, objects };
+    const seg = segmentOf(i);
+    const lvl = seg.level;
+    const finish = finishes.has(i);
+    const chunk = { index: i, z0, z1: z0 + F.chunkLength, corridorX: c, level: lvl, finish, objects };
     const r = rngFor(seed, i, 2);
     let n = 0;
     const id = () => i * 100 + n++;
@@ -63,14 +80,18 @@ export function createWorld(seed) {
       }
     }
     if (i < 1) return chunk; // Startabschnitt: frei
+    if (finish) { // Zielabschnitt: nur der Zielring in der Korridormitte
+      objects.push({ id: id(), kind: 'finish', solid: false, x: c, z: z0 + F.chunkLength / 2, r: F.finishRadius, collected: false });
+      return chunk;
+    }
 
     const zLo = z0 + F.safeMargin;
     const zHi = z0 + F.chunkLength - F.safeMargin;
     const free = (x, e) => Math.abs(x - c) >= F.corridorHalf + e + 0.5 && Math.abs(x) <= F.laneHalfWidth;
-    const count = Math.min(F.obstaclesMax, F.obstaclesBase + Math.floor(i / F.obstaclesEvery));
+    const count = Math.min(F.obstaclesMax, F.obstaclesBase + (lvl - 1) + Math.floor((i - seg.from) / F.obstaclesEvery));
     let placed = 0;
 
-    if (r() < F.bridgeChance) {
+    if (r() < Math.min(F.bridgeChanceMax, F.bridgeChance + (lvl - 1) * F.bridgeChanceStep)) {
       const z = (zLo + zHi) / 2;
       const off = F.corridorHalf + F.pillarHalf + 0.5;
       objects.push({ id: id(), kind: 'bridge', solid: false, x: 0, z, w: 2 * F.laneHalfWidth + 8, d: 6 });
@@ -109,8 +130,16 @@ export function createWorld(seed) {
     corridorCenter: centerOf,
     getChunk(i) {
       let ch = cache.get(i);
-      if (!ch) { ch = build(i); cache.set(i, ch); }
+      if (!ch) { ch = build(i); cache.set(i, ch); built = Math.max(built, i); }
       return ch;
+    },
+    levelOf: (i) => segmentOf(i).level,
+    // Abschnitt i wird Zielabschnitt, danach beginnt nextLevel. Liefert den Zielring (noch nicht erzeugt: nur z).
+    addFinish(i, nextLevel) {
+      if (i <= built) throw new Error(`Abschnitt ${i} ist schon erzeugt`);
+      finishes.add(i);
+      levels.push({ from: i + 1, level: nextLevel });
+      return { chunk: i, z: i * F.chunkLength + F.chunkLength / 2 };
     },
     // Abschnitte hinter der Kamera aus dem Speicher werfen
     prune(minIndex) {

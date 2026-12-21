@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FLIGHT as F } from '../js/config.js';
 import { createWorld } from '../js/flight/world.js';
 import { hitsObstacle, passesRing } from '../js/flight/collision.js';
-import { createFlightState, setSteer, step, advance, restart, resetClock } from '../js/flight/state.js';
+import { createFlightState, setSteer, step, advance, restart, resetClock, levelTopSpeed } from '../js/flight/state.js';
 
 // Zustand mit eigenem Objekt-Satz (statt Welt) für gezielte Szenarien.
 function stateWith(objs, seed = 1) {
@@ -64,9 +64,9 @@ function autopilot(s) {
 }
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-test('Simulation: 1000 Seeds sind bei Höchsttempo mit Autopilot ohne Crash passierbar', () => {
+test('Simulation: 1000 Seeds sind im schwersten Level bei Höchsttempo mit Autopilot ohne Crash passierbar', () => {
   for (let seed = 0; seed < 1000; seed++) {
-    const s = createFlightState({ seed });
+    const s = createFlightState({ seed, level: 8 });
     s.speed = F.speedMax;
     s.speedAccel = 0;
     let steps = 0;
@@ -171,9 +171,92 @@ test('Bewegung: Bahnbegrenzung, Rollwinkel, Tempo steigt bis Maximum, Punkte je 
   s.world.getChunk(0); // Welt ohne Hindernisse im Weg testen: Leben ignorieren
   s.lives = 1e9;
   for (let i = 0; i < 60 * 120; i++) { setSteer(s, 0); step(s); }
-  assert.ok(s.speed > v0 && s.speed <= F.speedMax);
-  assert.equal(s.speed, F.speedMax);
+  assert.ok(s.level > 1, 'nach 2 Minuten mindestens Level 2');
+  assert.ok(s.speed > v0 && s.speed <= levelTopSpeed(s.level));
   assert.ok(s.score >= s.chunk, '1 Punkt je Abschnitt');
+});
+
+test('Level: Tempo steigt bis zum Höchsttempo des Levels, je Level höher, gedeckelt', () => {
+  const s = stateWith([]);
+  run(s, 40);
+  assert.equal(s.level, 1);
+  assert.equal(s.speed, F.speedLevel);
+  for (let l = 1; l < 20; l++) assert.ok(levelTopSpeed(l + 1) >= levelTopSpeed(l));
+  assert.ok(levelTopSpeed(2) > levelTopSpeed(1));
+  assert.equal(levelTopSpeed(50), F.speedMax);
+});
+
+test('Level: Uhr läuft ab, Zielring erst danach erreicht, dann nächstes Level mit voller Zeit', () => {
+  for (const seed of [1, 2, 3, 42]) {
+    const s = createFlightState({ seed });
+    s.lives = 1e9;
+    const ev = [];
+    let timeupAt = null, finishSeenAt = null;
+    for (let i = 0; i < 60 * 70 && s.level === 1; i++) {
+      setSteer(s, autopilot(s));
+      const e = step(s);
+      ev.push(...e);
+      if (e.some((x) => x.type === 'timeup')) timeupAt = s.z;
+      if (finishSeenAt === null && s.objects.some((o) => o.kind === 'finish')) finishSeenAt = s.levelMs;
+    }
+    assert.equal(s.level, 2, `Seed ${seed}: Level 2 erreicht`);
+    assert.equal(ev.filter((e) => e.type === 'timeup').length, 1);
+    const lv = ev.find((e) => e.type === 'level');
+    assert.ok(timeupAt !== null && ev.indexOf(lv) > ev.findIndex((e) => e.type === 'timeup'), 'erst Zeit ab, dann Ziel');
+    assert.ok(finishSeenAt > 0, 'Zielring taucht vor Ablauf der Zeit am Horizont auf');
+    assert.ok(lv.hit, 'Autopilot fliegt durch den Zielring (Korridormitte)');
+    assert.ok(lv.bonus >= F.levelScore + F.finishScore);
+    assert.equal(s.levelMs, F.levelMs);
+    assert.equal(s.finish, null);
+    // nicht zu lange auf das Ziel warten: höchstens ~12 s nach Zeitablauf
+    assert.ok(s.z - timeupAt < F.speedMax * 12);
+  }
+});
+
+test('Level: Zielabschnitt ohne Hindernisse, danach schwerere Abschnitte', () => {
+  const w = createWorld(5);
+  const f = w.addFinish(10, 2);
+  assert.equal(f.z, 10 * F.chunkLength + F.chunkLength / 2);
+  const ch = w.getChunk(10);
+  assert.ok(ch.finish && ch.objects.filter((o) => o.solid).length === 0);
+  assert.equal(ch.objects.filter((o) => o.kind === 'finish').length, 1);
+  assert.equal(w.getChunk(9).level, 1);
+  assert.equal(w.getChunk(11).level, 2);
+  assert.throws(() => w.addFinish(10, 3), 'schon erzeugte Abschnitte bleiben unverändert');
+  // Dichte: Level 5 hat im Mittel mehr Hindernisse als Level 1
+  const solids = (lvl) => {
+    let n = 0;
+    for (let seed = 0; seed < 50; seed++) {
+      const ww = createWorld(seed, { level: lvl });
+      for (let i = 1; i < 10; i++) n += ww.getChunk(i).objects.filter((o) => o.solid).length;
+    }
+    return n;
+  };
+  assert.ok(solids(5) > solids(1) * 1.4);
+});
+
+test('Level: Zielring verfehlt → Level trotzdem geschafft, ohne Ring-Bonus', () => {
+  const s = createFlightState({ seed: 9 });
+  s.lives = 1e9;
+  let lv = null;
+  for (let i = 0; i < 60 * 70 && !lv; i++) {
+    const fin = s.objects.find((o) => o.kind === 'finish');
+    // seitlich am Zielring vorbei: an den Bahnrand gegenüber
+    setSteer(s, fin ? (fin.x > 0 ? -1 : 1) : autopilot(s));
+    lv = step(s).find((e) => e.type === 'level') || null;
+  }
+  assert.ok(lv && !lv.hit);
+  assert.equal(lv.bonus, F.levelScore);
+  assert.equal(s.level, 2);
+});
+
+test('Level: restart beginnt wieder bei Level 1', () => {
+  const s = createFlightState({ seed: 2, level: 4 });
+  assert.equal(s.level, 4);
+  assert.equal(s.world.getChunk(3).level, 4);
+  restart(s);
+  assert.equal(s.level, 1);
+  assert.equal(s.levelMs, F.levelMs);
 });
 
 test('advance: Fixed-Timestep, Ereignisse, lange Pausen werden gekappt', () => {
