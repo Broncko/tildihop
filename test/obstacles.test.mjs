@@ -44,10 +44,14 @@ const extremes = (k) =>
     makeObstacle(k, stand.x, w, h),
   );
 
-test('mindestens 4 Springen- und 4 Ducken-Arten (3 neue je Typ)', () => {
+test('mindestens 4 Springen- und 3 Ducken-Arten', () => {
   assert.ok(kindsOfType('jump').length >= 4);
-  assert.ok(kindsOfType('duck').length >= 4);
+  assert.ok(kindsOfType('duck').length >= 3);
   assert.equal(new Set(KINDS.map((k) => k.id)).size, KINDS.length, 'IDs eindeutig');
+});
+
+test('der Balken mit Warnleiste ist entfernt (#24)', () => {
+  assert.equal(KINDS.some((k) => k.id === 'beam'), false);
 });
 
 for (const k of kindsOfType('jump')) {
