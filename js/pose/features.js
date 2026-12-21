@@ -102,15 +102,16 @@ export function createFeatureExtractor(opts = {}) {
   const cfg = { ...POSE, ...opts };
   const aspect = opts.aspect || 4 / 3; // Breite/Höhe, korrigiert x für die Torso-Länge
 
-  let lastT, lostSince, hipY, shoulderY, torso, torsoRef, hipVel, prevHipY;
-  let baseline, shoulderBase;
-  let calibStart, calibN, calibHip, calibSh, calibTorso;
+  let lastT, lostSince, hipY, hipX, shoulderY, torso, torsoRef, hipVel, prevHipY;
+  let baseline, shoulderBase, baseX;
+  let calibStart, calibN, calibHip, calibSh, calibTorso, calibX;
   let hipStill, shStill;
 
   function reset() {
     lastT = null;
     lostSince = null;
     hipY = null;
+    hipX = null; // Hüftmitte seitlich (Bild-x)
     shoulderY = null;
     torso = null; // aktuelle (live) Torso-Länge, schrumpft beim Bücken
     torsoRef = null; // Torso-Länge im Stehen = Maßeinheit für alle Messwerte
@@ -118,11 +119,13 @@ export function createFeatureExtractor(opts = {}) {
     prevHipY = null;
     baseline = null; // Stehhöhe der Hüfte
     shoulderBase = null; // Stehhöhe der Schultern
+    baseX = null; // seitliche Standposition der Hüfte (für den Seitschritt)
     calibStart = null;
     calibN = 0;
     calibHip = 0;
     calibSh = 0;
     calibTorso = 0;
+    calibX = 0;
     hipStill = null;
     shStill = null;
   }
@@ -131,7 +134,7 @@ export function createFeatureExtractor(opts = {}) {
   const blank = (tMs, extra) => ({
     t: tMs, valid: false, hipsOk: false, shouldersOk: false, calibrated: baseline != null,
     calibrating: baseline == null, calibProgress: 0, lost: 0, hipLift: null, shoulderLift: null,
-    hipVel: 0, torso, torsoRef, wristLift: null, ankleLift: null, ...NO_ARMS, ...extra,
+    hipVel: 0, hipShift: null, torso, torsoRef, wristLift: null, ankleLift: null, ...NO_ARMS, ...extra,
   });
 
   function update(landmarks, tMs) {
@@ -147,6 +150,7 @@ export function createFeatureExtractor(opts = {}) {
     // Zeitbasierte Glättung, Hüfte und Schultern unabhängig (Schultern bleiben auch ohne Hüfte nutzbar).
     const a = dt > 0 ? alphaFor(dt, cfg.smoothTauS) : 1;
     if (hips) hipY = hipY == null ? hips.y : hipY + a * (hips.y - hipY);
+    if (hips) hipX = hipX == null ? hips.x : hipX + a * (hips.x - hipX);
     if (shoulders) shoulderY = shoulderY == null ? shoulders.y : shoulderY + a * (shoulders.y - shoulderY);
     if (hips && shoulders) {
       const len = Math.hypot((hips.x - shoulders.x) * aspect, hips.y - shoulders.y);
@@ -185,7 +189,7 @@ export function createFeatureExtractor(opts = {}) {
     if (baseline == null) {
       if (!shoulders || !torso || Math.abs(hipVel) > cfg.baselineMaxVel) {
         calibStart = null;
-        calibN = calibHip = calibSh = calibTorso = 0;
+        calibN = calibHip = calibSh = calibTorso = calibX = 0;
         return blank(tMs, { ...arms, hipsOk: true, shouldersOk: !!shoulders });
       }
       if (calibStart == null) calibStart = tMs;
@@ -193,6 +197,7 @@ export function createFeatureExtractor(opts = {}) {
       calibHip += hipY;
       calibSh += shoulderY;
       calibTorso += torso;
+      calibX += hipX;
       const progress = Math.min(1, (tMs - calibStart) / cfg.calibrateMs);
       if (progress < 1 || calibN <= 3) {
         return blank(tMs, { ...arms, hipsOk: true, shouldersOk: true, calibProgress: progress });
@@ -200,10 +205,18 @@ export function createFeatureExtractor(opts = {}) {
       baseline = calibHip / calibN;
       shoulderBase = calibSh / calibN;
       torsoRef = calibTorso / calibN;
+      baseX = calibX / calibN;
     }
 
     const hipLift = (baseline - hipY) / torsoRef;
     const shoulderLift = shoulders ? (shoulderBase - shoulderY) / torsoRef : null;
+    // Seitliche Verschiebung (Torso-Längen), > 0 = zur RECHTEN Seite des Kindes. Das Kamerabild ist
+    // nicht gespiegelt: die rechte Seite des Kindes liegt im Bild links (kleineres x).
+    const hipShift = ((baseX - hipX) * aspect) / torsoRef;
+    // Kleines Schwanken in der Mitte langsam nachführen (das Kind rückt mit der Zeit etwas)
+    if (dt > 0 && Math.abs(hipShift) < cfg.shiftBand && Math.abs(hipVel) < cfg.baselineMaxVel) {
+      baseX += alphaFor(dt, cfg.baselineTauS) * (hipX - baseX);
+    }
 
     // Im Stand (beides nahe der Grundhöhe, Hüfte ruhig) Stehhöhen langsam nachführen.
     const hipIn = Math.abs(hipLift) < cfg.baselineBand;
@@ -255,6 +268,7 @@ export function createFeatureExtractor(opts = {}) {
       hipLift,
       shoulderLift,
       hipVel,
+      hipShift,
       torso,
       torsoRef,
       // für spätere Gesten (Armgesten, Laufen)

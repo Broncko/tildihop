@@ -8,6 +8,8 @@ export const GESTURE_TYPES = Object.freeze({
   ARMS_OUT: Object.freeze({ kind: 'state', label: 'Arme ausbreiten' }),
   // value −1 … +1: Neigung nach links (−) / rechts (+) aus Sicht des Kindes; 0 ohne ARMS_OUT.
   STEER: Object.freeze({ kind: 'continuous', label: 'Kippen' }),
+  // lane −1 / 0 / +1: Schritt zur linken Seite / Mitte / rechten Seite (aus Sicht des Kindes).
+  LANE: Object.freeze({ kind: 'state', label: 'Seitschritt' }),
 });
 
 export const isGestureType = (type) =>

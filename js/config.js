@@ -120,6 +120,7 @@ export const POSE = {
   // Ersatz für ein fehlendes Handgelenk (Hochformat: Hände oft außerhalb des Bildes): Der
   // Ellbogen sitzt etwa in der Mitte des Arms, seine Auslage wird mit diesem Faktor hochgerechnet.
   elbowReach: 1.8,
+  shiftBand: 0.2, // seitliche Standposition nur innerhalb ± so viel (Torso-Längen) nachführen
 };
 
 // Einrichtung am TV (Positionierung vor der Kamera). Koordinaten wie MediaPipe: 0…1 vom
@@ -169,6 +170,14 @@ export const GESTURES = {
     exitHoldMs: 150,
     heartbeatMs: 200,
     releaseLostMs: 500,
+  },
+  // Seitschritt (Spike #19): Hüfte seitlich gegenüber der Standposition → Spur −1 / 0 / +1.
+  LANE: {
+    enterShift: 0.55, // so weit (Torso-Längen) zur Seite = Spur gewechselt
+    exitShift: 0.3, // erst darunter wieder Mitte (Hysterese)
+    holdMs: 120, // so lange stabil (trennt Schritt von Wackeln)
+    heartbeatMs: 250, // Spur ≠ 0 wird wiederholt (Kanal ist unzuverlässig)
+    releaseLostMs: 600, // Körper weg: dann zurück zur Mitte
   },
   // Kippen: Neigung der Arm-/Schulterlinie → Steuerwert −1 … +1 (nur bei ARMS_OUT).
   STEER: {

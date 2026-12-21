@@ -73,6 +73,7 @@ Die Stehhöhe wird während der Einrichtung am TV kalibriert (ruhig im grünen U
 | `arms=0.6` | so weit (Torso-Längen) müssen beide Arme seitlich außerhalb der Schultern liegen (Arme ausbreiten) | `0.6` |
 | `tiltmax=30` | Neigung in Grad, ab der voll gelenkt wird (Kippen) | `30` |
 | `tiltdead=5` | Totzone der Neigung in Grad (darunter geradeaus) | `5` |
+| `lane=0.55` | Seitschritt (Spike #19): so weit (Torso-Längen) muss die Hüfte zur Seite, damit die Spur wechselt | `0.55` |
 
 Beispiel: `play.html?room=A7K9&debug=1&lift=0.15`
 

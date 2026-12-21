@@ -10,6 +10,7 @@ import { createJumpDetector } from './gestures/jump.js';
 import { createDuckDetector } from './gestures/duck.js';
 import { createArmsDetector } from './gestures/arms.js';
 import { createSteerDetector } from './gestures/steer.js';
+import { createLaneDetector } from './gestures/lane.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -24,6 +25,9 @@ const armsOpts = {
   enterSpan: armsEnter,
   exitSpan: armsEnter * (GESTURES.ARMS_OUT.exitSpan / GESTURES.ARMS_OUT.enterSpan),
 };
+// Seitschritt (Spike #19): ?lane=0.55 = Schwelle in Torso-Längen
+const laneEnter = parseFloat(params.get('lane')) || GESTURES.LANE.enterShift;
+const laneOpts = { enterShift: laneEnter, exitShift: laneEnter * (GESTURES.LANE.exitShift / GESTURES.LANE.enterShift) };
 const steerOpts = {
   maxDeg: parseFloat(params.get('tiltmax')) || GESTURES.STEER.maxDeg,
   deadDeg: parseFloat(params.get('tiltdead')) || GESTURES.STEER.deadDeg,
@@ -191,7 +195,8 @@ const jumpDetector = createJumpDetector(jumpOpts);
 const duckDetector = createDuckDetector(duckOpts);
 const armsDetector = createArmsDetector(armsOpts);
 const steerDetector = createSteerDetector({ ...steerOpts, arms: armsDetector }); // nach armsDetector
-const engine = createGestureEngine([jumpDetector, duckDetector, armsDetector, steerDetector], sendEvent);
+const laneDetector = createLaneDetector(laneOpts);
+const engine = createGestureEngine([jumpDetector, duckDetector, armsDetector, steerDetector, laneDetector], sendEvent);
 let features = createFeatureExtractor({ aspect: 3 / 4 });
 const jumpCfg = jumpDetector.cfg;
 
@@ -226,6 +231,7 @@ const tracker = createPoseTracker(video, {
         `neigung ${f.tiltDeg == null ? '  – ' : f.tiltDeg.toFixed(0).padStart(4)}° (${f.tiltSource || '–'})  ` +
         `arme ${n(f.armSpan)} (ab ${armsEnter}) höhe ${n(f.armHeight)}\n` +
         `arme aus ${armsDetector.active ? 'JA' : 'nein'}  steer ${steerDetector.value.toFixed(2).padStart(5)}\n` +
+        `seite ${n(f.hipShift)} (ab ±${laneEnter})  spur ${laneDetector.lane}\n` +
         `torso ${n(f.torsoRef)}  fps ${fps}  ${tracker.delegate}\n${cameraInfo}`;
       drawSkeleton(landmarks);
     }
