@@ -152,6 +152,9 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
   instanced('rotor', M.millRotor(THREE), lambert(), 12);
   instanced('ring', new THREE.TorusGeometry(1, 0.13, 8, 28),
     new THREE.MeshLambertMaterial({ color: 0xffc928, emissive: 0x8a5a00, emissiveIntensity: 0.6, flatShading: true }));
+  // Zielring am Levelende (#21): dicker, Farbe wechselt pro Bild (Regenbogen)
+  instanced('goal', new THREE.TorusGeometry(1, 0.18, 8, 36),
+    new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x553355, emissiveIntensity: 0.7, flatShading: true }), 4);
   // Tiere (#20): je Art ein InstancedMesh, Positionen pro Bild
   instanced('cow', M.cow(THREE), lambert(), 48);
   instanced('horse', M.horse(THREE), lambert(), 32);
@@ -192,6 +195,7 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
   const rot = new THREE.Quaternion();
   const eul = new THREE.Euler();
   const col = new THREE.Color();
+  const goalCol = new THREE.Color();
 
   // Instanz setzen: Weltkoordinaten (z vorwärts), Drehung als Eulerwinkel (rx, ry, rz)
   function put(name, x, y, z, sx, sy, sz, color = 0xffffff, ry = 0, rz = 0, rx = 0) {
@@ -251,6 +255,7 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
           put('mountain', o.x, -1, o.z, o.r, o.h, o.r, 0xffffff, turn);
           break;
         case 'ring':
+        case 'finish':
           rings.push(o);
           break;
         default:
@@ -279,12 +284,19 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
   // ---------- Bewegte Teile pro Bild ----------
   function updateRings(t) {
     kinds.ring.count = 0;
+    kinds.goal.count = 0;
     const pulse = 1 + Math.sin(t * 5) * 0.05;
     for (const o of rings) {
-      if (!o.collected) put('ring', o.x, V.flyY, o.z, o.r * pulse, o.r * pulse, o.r * pulse, 0xffffff, Math.sin(t * 1.5 + o.id) * 0.25);
+      if (o.collected) continue;
+      if (o.kind === 'finish') {
+        const hue = (t * 0.25) % 1;
+        put('goal', o.x, V.flyY, o.z, o.r * pulse, o.r * pulse, o.r * pulse, goalCol.setHSL(hue, 0.85, 0.6).getHex(), 0, t * 0.8);
+      } else {
+        put('ring', o.x, V.flyY, o.z, o.r * pulse, o.r * pulse, o.r * pulse, 0xffffff, Math.sin(t * 1.5 + o.id) * 0.25);
+      }
     }
     kinds.ring.material.emissiveIntensity = 0.5 + Math.sin(t * 5) * 0.25;
-    finish(['ring']);
+    finish(['ring', 'goal']);
   }
 
   // spielzeughaft vergrößert, damit man die Tiere aus Flughöhe erkennt
@@ -406,6 +418,13 @@ export function createFlightScene(THREE, canvas, character, { quality = 'high', 
 
       for (const e of events) {
         if (e.type === 'ring') EFFECTS.ring(pool, e.obj.x, V.flyY, -e.obj.z);
+        else if (e.type === 'level' && e.obj) {
+          // Funkeln rund um den Zielring
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            EFFECTS.ring(pool, e.obj.x + Math.cos(a) * e.obj.r, V.flyY + Math.sin(a) * e.obj.r, -e.obj.z);
+          }
+        }
         else if (e.type === 'crash') {
           EFFECTS.crash(pool, state.x, V.flyY, -state.z, Math.random, -state.speed);
           shakeUntil = t + V.shakeMs / 1000;

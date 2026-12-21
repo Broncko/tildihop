@@ -37,8 +37,10 @@ export const FLIGHT = {
   maxRoll: 0.6, // Rollwinkel bei STEER = ±1 (rad), + = rechter Flügel unten
   rollSmooth: 8, // Nachführung des Rollwinkels (1/s)
   speedStart: 24, // Vorwärtstempo (m/s)
-  speedMax: 40,
-  speedAccel: 0.25, // m/s je Sekunde
+  speedLevel: 30, // Höchsttempo in Level 1 …
+  speedLevelStep: 4, // … und so viel mehr je weiterem Level
+  speedMax: 46, // absolute Obergrenze (spätere Level)
+  speedAccel: 0.25, // m/s je Sekunde (zum Höchsttempo des Levels hin, auch abwärts)
   planeRadius: 1.2, // Trefferradius des Flugzeugs (Spannweite ca. 3, kinderfreundlich kleiner)
   tolerance: 0.3, // Hindernisse zählen um so viel kleiner
   lives: 3,
@@ -49,15 +51,22 @@ export const FLIGHT = {
   corridorHalf: 5, // freier Korridor: Breite 10 (Flugzeugbreite 3 + Reserve)
   corridorMaxShift: 10, // größte Verschiebung der Korridormitte je Abschnitt
   safeMargin: 10, // Pufferstreifen am Anfang/Ende jedes Abschnitts ohne Hindernisse
-  obstaclesBase: 3, // Hindernisse je Abschnitt, steigt mit der Strecke
-  obstaclesMax: 7,
-  obstaclesEvery: 8, // alle so viele Abschnitte ein Hindernis mehr
+  obstaclesBase: 3, // Hindernisse je Abschnitt in Level 1, +1 je weiterem Level, steigt im Level mit der Strecke
+  obstaclesMax: 9,
+  obstaclesEvery: 8, // alle so viele Abschnitte (innerhalb eines Levels) ein Hindernis mehr
   ringChance: 0.6,
   ringMaxOffset: 10, // Ring höchstens so weit neben der Korridormitte
-  bridgeChance: 0.2,
+  bridgeChance: 0.2, // + bridgeChanceStep je weiterem Level, höchstens bridgeChanceMax
+  bridgeChanceStep: 0.05,
+  bridgeChanceMax: 0.45,
   treeRadius: 1.6,
   houseHalf: 3,
   pillarHalf: 1.2,
+  // Level (#21): feste Spielzeit, danach erscheint der Zielring; Durchflug (oder Vorbeiflug) = Level geschafft
+  levelMs: 45000, // Dauer eines Levels
+  finishRadius: 6, // Zielring (größer als normale Ringe); Durchflug gibt finishScore extra
+  finishScore: 10,
+  levelScore: 10, // Bonus je geschafftem Level (× erreichtes Level)
   armsTimeoutMs: 600, // ARMS_OUT vom Handy gilt so lange ohne Heartbeat (Heartbeat alle 200 ms)
 };
 

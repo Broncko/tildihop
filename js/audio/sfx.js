@@ -79,6 +79,19 @@ export function createSfx(music, { volume = VOLUME } = {}) {
       const t = begin();
       [79, 76, 72, 67].forEach((n, i) => tone('triangle', midi(n), t + i * 0.18, 0.35, 0.4));
     },
+    // kleine Fanfare „Level geschafft“, ca. 0,9 s
+    levelUp() {
+      const t = begin();
+      [72, 76, 79].forEach((n, i) => tone('square', midi(n), t + i * 0.12, 0.14, 0.18));
+      tone('triangle', midi(84), t + 0.36, 0.55, 0.45);
+      tone('triangle', midi(88), t + 0.36, 0.55, 0.3);
+    },
+    // kurzer Doppelton „Zeit um, Ziel kommt“
+    timeUp() {
+      const t = begin();
+      tone('triangle', midi(81), t, 0.15, 0.35);
+      tone('triangle', midi(81), t + 0.2, 0.25, 0.35);
+    },
     get gain() {
       return out ? out.gain.value : null;
     },

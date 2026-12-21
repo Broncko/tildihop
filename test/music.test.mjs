@@ -175,3 +175,12 @@ test('Soundeffekte: viele Ringe kurz hintereinander überlagern sich ohne Fehler
   });
   assert.ok(a.log.started.length >= 20 * 4);
 });
+
+test('Soundeffekte: Level-Fanfare und Zeit-um-Signal planen mehrere Töne', () => {
+  const { a, sfx } = sfxSetup();
+  sfx.levelUp();
+  const n = a.log.started.length;
+  assert.ok(n >= 4);
+  sfx.timeUp();
+  assert.ok(a.log.started.length - n >= 2);
+});
