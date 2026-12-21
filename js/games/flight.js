@@ -120,6 +120,7 @@ export const flight = {
       view.reset();
       hud.hideResult();
       hud.banner('Level 1', 'Los geht’s!');
+      if (music && music.setIntensity) { music.setIntensity(1); music.setTension(false); }
       pose = 'fly';
       poseUntil = 0;
     }
@@ -139,9 +140,11 @@ export const flight = {
           poseUntil = now + POSE_MS.crash;
         } else if (e.type === 'timeup') {
           sound('timeUp');
+          if (music && music.setTension) music.setTension(true);
           hud.banner('Zeit um!', 'Flieg durch den Zielring!');
         } else if (e.type === 'level') {
           sound('levelUp');
+          if (music && music.setIntensity) { music.setTension(false); music.setIntensity(e.level); }
           hud.banner(`Level ${e.level}`, `${e.hit ? 'Volltreffer' : 'Geschafft'}! +${e.bonus} · Jetzt wird’s schneller!`);
           pose = 'celebrate';
           poseFrom = now;
@@ -154,6 +157,7 @@ export const flight = {
           }
           overAt = now;
           sound('gameOver');
+          if (music && music.setTension) music.setTension(false);
           hud.showResult({ score: e.score, best, record, level: state.level });
         }
       }
@@ -203,7 +207,10 @@ export const flight = {
     }
     window.addEventListener('keydown', onKey);
 
-    if (music) music.play(this.music);
+    if (music) {
+      music.play(this.music);
+      if (music.setIntensity) music.setIntensity(state.level); // ?level=3
+    }
     hud.banner(`Level ${state.level}`, 'Los geht’s!');
     rafId = requestAnimationFrame(frame);
 
