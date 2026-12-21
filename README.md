@@ -48,7 +48,7 @@ Die Spielmusik wird live per WebAudio synthetisiert (`js/audio/`, Stücke als Da
 
 ## Hindernisse
 
-`js/obstacles.js` enthält alle Hindernis-Arten. **Springen** (am Boden): Block, Stein, Kaktus, Abgrund. **Ducken** (nicht überspringbar): Balken, Vogelschwarm, Flugzeug, Gewitterwolke. Vogelschwarm und Flugzeug fliegen etwas schneller als die Welt. Weil die Bewegungserkennung Latenz hat, verzeihen Boden-Hindernisse mehr (`jumpForgivenessX/Y` in `js/config.js`), und über ihnen erscheint rechtzeitig „Spring!“. Neue Art = Eintrag in `KINDS`; `npm test` simuliert Sprünge und prüft, dass Springen-Hindernisse in allen Maßen überspringbar und Ducken-Hindernisse nur geduckt passierbar sind.
+`js/obstacles.js` enthält alle Hindernis-Arten. **Springen** (am Boden): Block, Stein, Kaktus, Abgrund. **Ducken** (nicht überspringbar): Vogelschwarm, Flugzeug, Gewitterwolke. Vogelschwarm und Flugzeug fliegen etwas schneller als die Welt. Weil die Bewegungserkennung Latenz hat, verzeihen Boden-Hindernisse mehr (`jumpForgivenessX/Y` in `js/config.js`), und über ihnen erscheint rechtzeitig „Spring!“. Neue Art = Eintrag in `KINDS`; `npm test` simuliert Sprünge und prüft, dass Springen-Hindernisse in allen Maßen überspringbar und Ducken-Hindernisse nur geduckt passierbar sind.
 
 ## Spielfiguren
 
@@ -58,7 +58,7 @@ Standardfigur ist **Tilda** (`GAME.defaultCharacter` in `js/config.js`). Figuren
 
 ## Bewegungserkennung
 
-Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse), **Ducken** (Hocke oder Bücken, für die hängenden Balken), **Arme ausbreiten** (`ARMS_OUT`, Handgelenke oder ersatzweise Ellbogen seitlich auf Schulterhöhe) und **Kippen** (`STEER`, stufenlos −1 … +1, + = das Kind kippt zu seiner rechten Seite; nur bei ausgebreiteten Armen, sonst 0). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`, `{ type: 'ARMS_OUT', active }`, `{ type: 'STEER', value }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
+Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse), **Ducken** (Hocke oder Bücken, für Vögel, Flugzeuge und Gewitterwolken), **Arme ausbreiten** (`ARMS_OUT`, Handgelenke oder ersatzweise Ellbogen seitlich auf Schulterhöhe) und **Kippen** (`STEER`, stufenlos −1 … +1, + = das Kind kippt zu seiner rechten Seite; nur bei ausgebreiteten Armen, sonst 0). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`, `{ type: 'ARMS_OUT', active }`, `{ type: 'STEER', value }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
 
 Die Stehhöhe wird während der Einrichtung am TV kalibriert (ruhig im grünen Umriss stehen). Für die Einrichtung muss der ganze Körper von Kopf bis Fuß zu sehen sein; Schwellen in `SETUP` (`js/config.js`).
 
