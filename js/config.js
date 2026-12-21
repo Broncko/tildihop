@@ -16,6 +16,12 @@ export const GAME = {
   spawnMaxFrames: 140,
   defaultCharacter: 'tilda',
   hitboxShrink: 8, // px pro Seite, kinderfreundlich
+  // Zusätzliche Toleranz nur für Boden-Hindernisse (#23): Die Bewegungserkennung hat Latenz, der
+  // Sprung darf etwas zu früh oder zu spät kommen. Luft-Hindernisse bleiben unüberspringbar.
+  jumpForgivenessX: 20, // px je Seite, zusätzlich zu hitboxShrink
+  jumpForgivenessY: 20, // px an der Oberkante
+  minHitHeight: 16, // so viel Höhe eines Boden-Hindernisses trifft immer (flacher Abgrund)
+  jumpCueFrames: 34, // "Spring!"-Hinweis so viele Bilder, bevor das Hindernis die Figur erreicht
   duckHeight: 40, // Höhe der geduckten Figur (stehend: 72)
   duckTimeoutMs: 600, // Remote-Ducken endet ohne Auffrischung (verlorenes "aufgestanden"-Paket)
   overheadChance: 0.35, // Anteil der Hindernisse, unter denen man durchducken muss

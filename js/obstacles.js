@@ -100,7 +100,7 @@ const cactus = {
 // Abgrund: Lücke im Boden. Die Hitbox beginnt knapp über dem Boden, sie trifft also nur,
 // wer am Boden darüber läuft; 12 px Höhe genügen zum Überspringen.
 const pit = {
-  id: 'pit', type: 'jump', w: [90, 130], h: [60, 60],
+  id: 'pit', type: 'jump', w: [80, 110], h: [60, 60],
   top: () => G - 20,
   draw(ctx, o, { H }) {
     const gap = ctx.createLinearGradient(0, G, 0, H);
