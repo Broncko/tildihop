@@ -1,6 +1,6 @@
 // Hindernis-Arten: Geometrie (Hitbox = Rechteck x/y/w/h), Spawn-Bereiche und Zeichnung.
-// type 'jump': am Boden, darüber springen. type 'duck': hängt/fliegt über dem Boden und ist
-// nicht überspringbar (bis zur Decke oder breit genug), nur Ducken kommt durch.
+// type 'jump': am Boden, darüber springen. type 'duck': fliegt über dem Boden und ist
+// nicht überspringbar (breit genug), nur Ducken kommt durch.
 // Neue Art = Eintrag in KINDS; test/obstacles.test.mjs prüft Überspringbarkeit bzw. Ducken.
 import { GAME } from './config.js';
 
@@ -121,20 +121,6 @@ const pit = {
 
 // ---------- Ducken ----------
 
-const beam = {
-  id: 'beam', type: 'duck', w: [160, 260], h: [G - GAME.overheadClearance, G - GAME.overheadClearance],
-  top: () => 0,
-  draw(ctx, o) {
-    const solid = o.h - 18;
-    ctx.fillStyle = '#6b4a8a';
-    ctx.fillRect(o.x, o.y, o.w, solid);
-    for (let x = o.x, i = 0; x < o.x + o.w; x += 24, i++) {
-      ctx.fillStyle = i % 2 ? '#222' : '#ffd23f';
-      ctx.fillRect(x, solid, Math.min(24, o.x + o.w - x), 18);
-    }
-  },
-};
-
 const birds = {
   id: 'birds', type: 'duck', w: [170, 220], h: [70, 70], speedBonus: 2,
   top: (h) => BOTTOM - h,
@@ -197,7 +183,7 @@ const storm = {
   },
 };
 
-export const KINDS = [block, stone, cactus, pit, beam, birds, plane, storm];
+export const KINDS = [block, stone, cactus, pit, birds, plane, storm];
 export const kindsOfType = (type) => KINDS.filter((k) => k.type === type);
 
 const randInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
@@ -222,4 +208,4 @@ export function drawObstacle(ctx, o, env) {
 
 // Kurzformen (Tests, einfache Fälle)
 export const groundObstacle = (x, w, h) => makeObstacle(block, x, w, h);
-export const overheadObstacle = (x, w) => makeObstacle(beam, x, w, beam.h[0]);
+export const overheadObstacle = (x, w) => makeObstacle(storm, x, w, storm.h[0]);
