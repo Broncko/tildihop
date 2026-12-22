@@ -23,6 +23,8 @@ const loadingGameEl = document.getElementById('loading-game');
 const menuErrorEl = document.getElementById('menu-error');
 
 let activeConn = null;
+let setupRun; // Kennung der laufenden Einrichtung (vom Handy)
+let doneRun; // zuletzt abgeschlossene
 let mediaCall = null; // Kamerabild vom Handy während der Einrichtung
 let current = null; // { def, instance } des laufenden Spiels
 let canvas = null; // Canvas der aktuellen Spielinstanz (frisch pro Start, auch während des Ladens)
@@ -122,8 +124,8 @@ function showMenuOrResume() {
 }
 
 // ---------- Einrichtung ----------
-// Das Handy bewertet die Position (js/pose/position.js) und schickt { type: 'SETUP', status,
-// progress, ready }. Der TV bestätigt mit SETUP_DONE (Kanal ist unzuverlässig: das Handy
+// Das Handy bewertet die Position (js/pose/position.js) und danach jede Bewegung (js/pose/practice.js)
+// und schickt { type: 'SETUP', run, status, progress, outline, practice, ready }. Der TV bestätigt mit SETUP_DONE (Kanal ist unzuverlässig: das Handy
 // wiederholt ready, bis die Bestätigung ankommt; der TV bestätigt jede späte SETUP-Nachricht).
 
 function startSetup() {
@@ -137,13 +139,14 @@ function closeCall() {
   setupView.setStream(null);
 }
 
-function sendSetupDone() {
-  if (activeConn && activeConn.open) activeConn.send({ type: 'SETUP_DONE' });
+function sendSetupDone(run) {
+  if (activeConn && activeConn.open) activeConn.send({ type: 'SETUP_DONE', run });
 }
 
 function finishSetup() {
   if (!setupView.isOpen) return;
-  sendSetupDone();
+  doneRun = setupRun;
+  sendSetupDone(setupRun);
   closeCall();
   setupView.hide();
   showMenuOrResume();
@@ -151,9 +154,16 @@ function finishSetup() {
 
 function handleSetupMessage(msg) {
   if (!setupView.isOpen) {
-    sendSetupDone(); // Bestätigung verloren oder Einrichtung übersprungen
-    return;
+    // Am Handy „Neu einrichten“ getippt: Spiel anhalten und Einrichtung wieder öffnen.
+    if (msg.restart && msg.run && msg.run !== doneRun && !loader.loading) {
+      if (current) current.instance.setPaused(true);
+      startSetup();
+    } else {
+      sendSetupDone(msg.run); // Bestätigung verloren oder Einrichtung übersprungen
+      return;
+    }
   }
+  setupRun = msg.run;
   setupView.update(msg);
   if (msg.ready === true) finishSetup();
 }
@@ -186,9 +196,14 @@ const steerKeys = { left: false, right: false };
 const okLong = createLongPress(800); // OK lange drücken = Einrichtung überspringen
 
 function sendSteer() {
-  dispatch({ type: 'STEER', value: (steerKeys.right ? 1 : 0) - (steerKeys.left ? 1 : 0) }, 'local');
+  const value = (steerKeys.right ? 1 : 0) - (steerKeys.left ? 1 : 0);
+  dispatch({ type: 'STEER', value }, 'local');
+  dispatch({ type: 'LANE', lane: value }, 'local'); // Spiele mit Seitschritt statt Lenken
 }
 
+let lastJumpT = null;
+let lastMoveT = 0;
+let setupOkRepeat = false;
 const pairingVisible = () => !overlay.classList.contains('hidden');
 
 // Zurück-Taste der Fernbedienung = „Zurück“ im Browser. Ein eigener Verlaufseintrag fängt sie ab,
@@ -216,6 +231,8 @@ window.addEventListener('keydown', (e) => {
     if (music) music.toggleMuted();
   } else if (setupView.isOpen) {
     if (action) e.preventDefault();
+    // Kurz OK im Bewegungstest: diese Bewegung überspringen
+    if (action === 'ok' && e.repeat) setupOkRepeat = true;
     // Erwachsene: Einrichtung überspringen (OK lange drücken, Tastatur: S)
     if ((action === 'ok' && okLong.press(performance.now())) || e.code === 'KeyS') finishSetup();
   } else if (pairingVisible()) {
@@ -247,7 +264,10 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   const action = actionOf(e);
   if (action === 'ok') {
-    if (okLong.release(performance.now()) && setupView.isOpen) finishSetup();
+    const long = okLong.release(performance.now());
+    if (long && setupView.isOpen) finishSetup();
+    else if (!setupOkRepeat && setupView.isOpen && setupView.step !== null && activeConn && activeConn.open) activeConn.send({ type: 'SETUP_SKIP', step: setupView.step });
+    setupOkRepeat = false;
   } else if (action === 'down') dispatch({ type: 'DUCK', active: false }, 'local');
   else if ((action === 'left' || action === 'right') && steerKeys[action]) {
     steerKeys[action] = false;
@@ -294,6 +314,7 @@ function showPairing(room) {
 function handleConnection(conn) {
   if (activeConn && activeConn !== conn) activeConn.close();
   activeConn = conn;
+  lastMoveT = 0;
   conn.on('open', () => {
     overlay.classList.add('hidden');
     setStatus('Verbunden');
@@ -301,6 +322,14 @@ function handleConnection(conn) {
   });
   conn.on('data', (msg) => {
     if (!msg || typeof msg.type !== 'string') return;
+    if (msg.type === 'JUMP' && msg.t != null) { // vom Handy mehrfach gesendet
+      if (msg.t === lastJumpT) return;
+      lastJumpT = msg.t;
+    }
+    if (msg.type === 'MOVE') { // überholte Messwerte verwerfen (Kanal ohne feste Reihenfolge)
+      if (msg.t < lastMoveT) return;
+      lastMoveT = msg.t;
+    }
     if (msg.type === 'SETUP') handleSetupMessage(msg);
     else if (!setupView.isOpen) dispatch(msg, 'remote');
   });
@@ -312,6 +341,7 @@ function handleConnection(conn) {
       dispatch({ type: 'DUCK', active: false }, 'remote');
       dispatch({ type: 'ARMS_OUT', active: false }, 'remote');
       dispatch({ type: 'STEER', value: 0 }, 'remote');
+      dispatch({ type: 'LANE', lane: 0 }, 'remote');
       current.instance.setPaused(true);
     }
     closeCall();

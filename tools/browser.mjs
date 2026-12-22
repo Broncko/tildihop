@@ -14,7 +14,8 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { Escape: 27, Enter: 13, ArrowLeft: 37, ArrowRight: 39, Space: 32 };
 
 // fakeCamera: Chrome liefert ein Testbild als Kamera und erlaubt sie ohne Nachfrage.
-export async function openBrowser({ width = 1280, height = 720, fakeCamera = false } = {}) {
+// gpu: echte Grafikkarte statt Software-Renderer (nur damit sind Bildzeiten aussagekräftig).
+export async function openBrowser({ width = 1280, height = 720, fakeCamera = false, gpu = false } = {}) {
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     try {
@@ -34,7 +35,8 @@ export async function openBrowser({ width = 1280, height = 720, fakeCamera = fal
     || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
   const chrome = spawn(chromePath, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--window-size=${width},${height}`,
+    ...(gpu ? [`--use-angle=${process.platform === 'darwin' ? 'metal' : 'default'}`, '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+    `--window-size=${width},${height}`,
     '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check',
     ...(fakeCamera ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : []),
     'about:blank',

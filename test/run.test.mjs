@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRun, RUN } from '../js/run/state.js';
+import { HINDERNISSE, DAUER, ABSTAND, SPRUNG_AB } from '../docs/spikes/wiese/level.js';
+import { getGame } from '../js/games/index.js';
+import { createFeatureExtractor } from '../js/pose/features.js';
+import { createGestureEngine } from '../js/gestures/index.js';
+import { createJumpDetector } from '../js/gestures/jump.js';
+import { createDuckDetector } from '../js/gestures/duck.js';
+import { createArmsDetector } from '../js/gestures/arms.js';
+import { createSteerDetector } from '../js/gestures/steer.js';
+import { createLaneDetector } from '../js/gestures/lane.js';
+import { pose } from './helpers.mjs';
+
+const level = { hindernisse: HINDERNISSE, dauer: DAUER };
+// Läuft bis zum Ziel; tick(spiel) vor jedem Schritt.
+function lauf(spiel, tick = () => {}) {
+  const ev = [];
+  for (let i = 0; i < 60 * 120 && spiel.phase !== 'fertig'; i++) { tick(spiel); ev.push(...spiel.advance(1 / 60)); }
+  return ev;
+}
+const eins = (was, extra = {}) => createRun({ hindernisse: [{ t: 5, was, art: 'x', ...extra }], dauer: 10 });
+
+test('Registry: „Bunte Wiese“ versteht Springen, Ducken und Seitschritt', () => {
+  const g = getGame('run');
+  assert.equal(g.id, 'run');
+  assert.deepEqual(g.gestures, ['JUMP', 'DUCK', 'LANE', 'MOVE']);
+});
+
+test('Level: alle vier Bewegungen, 60 s, nach Zeit sortiert, letztes Hindernis vor dem Ziel', () => {
+  assert.equal(DAUER, 60);
+  assert.ok(ABSTAND >= 3);
+  assert.equal(SPRUNG_AB, RUN.sprungFrueh); // Pfeil wird genau dann grün, wenn der Sprung zählt
+  for (const w of ['springen', 'ducken', 'links', 'rechts']) assert.ok(HINDERNISSE.some((h) => h.was === w), w);
+  HINDERNISSE.forEach((h, i) => { if (i) assert.ok(h.t - HINDERNISSE[i - 1].t >= ABSTAND); });
+  assert.ok(HINDERNISSE.at(-1).t < DAUER - 3);
+});
+
+test('Ohne Bewegung: jedes Hindernis wird genau einmal getroffen, das Ziel wird trotzdem erreicht', () => {
+  const s = createRun(level), ev = lauf(s);
+  assert.equal(ev.filter((e) => e.type === 'treffer').length, HINDERNISSE.length);
+  assert.equal(ev.filter((e) => e.type === 'geschafft').length, 0);
+  assert.deepEqual(ev.at(-1), { type: 'ziel', geschafft: 0, gesamt: HINDERNISSE.length, sterne: 1 });
+});
+
+test('Countdown 3, 2, 1, Los; Sprünge davor zählen nicht', () => {
+  const s = createRun(level), ev = [];
+  s.bewegung({ type: 'JUMP' });
+  for (let i = 0; i < 190; i++) ev.push(...s.advance(1 / 60));
+  assert.deepEqual(ev.map((e) => e.n ?? e.type), [2, 1, 'los']);
+  assert.equal(s.sprung, null);
+});
+
+for (const [vor, ok] of [[1.7, false], [1.45, true], [1.1, true], [0.8, true], [0.4, true], [0.05, true], [-0.02, true], [-0.3, false]]) {
+  test(`Sprung ${vor} s vor dem Hindernis: ${ok ? 'geschafft' : 'getroffen'}`, () => {
+    const s = eins('springen');
+    let da = false;
+    lauf(s, () => { if (!da && s.t >= 5 - vor) { da = true; s.bewegung({ type: 'JUMP' }); } });
+    assert.equal(s.ergebnis[0], ok);
+  });
+}
+
+test('Früher Sprung bleibt bis über das Hindernis in der Luft', () => {
+  const s = eins('springen');
+  let hoch = 0;
+  lauf(s, () => { if (!s.sprung && s.t >= 3.9 && s.t < 4) s.bewegung({ type: 'JUMP' }); if (Math.abs(s.t - 5) < 0.02) hoch = s.hoch; });
+  assert.ok(hoch > 0.5, `Höhe am Hindernis ${hoch}`);
+});
+
+test('Ausweichen: nur die richtige Seite zählt; danach zurück zur Mitte', () => {
+  for (const [was, lane, ok] of [['links', -1, true], ['links', 1, false], ['links', 0, false], ['rechts', 1, true], ['rechts', -1, false]]) {
+    const s = eins(was);
+    lauf(s, () => { if (s.t > 4 && s.t < 5.2) s.bewegung({ type: 'LANE', lane }); });
+    assert.equal(s.ergebnis[0], ok, `${was} mit Spur ${lane}`);
+    assert.ok(Math.abs(s.d) < 0.05);
+  }
+});
+
+test('Ducken: gehalten zählt, zu früh wieder aufgestanden nicht', () => {
+  const gut = eins('ducken'), frueh = eins('ducken');
+  lauf(gut, () => { if (gut.t > 4.5 && gut.t < 5.2) gut.bewegung({ type: 'DUCK', active: true }); });
+  lauf(frueh, () => { if (frueh.t > 3 && frueh.t < 4.2) frueh.bewegung({ type: 'DUCK', active: frueh.t < 4 }); });
+  assert.equal(gut.ergebnis[0], true);
+  assert.equal(frueh.ergebnis[0], false);
+});
+
+test('Verlorenes „aufgestanden“/„Mitte“: Zustand vom Handy läuft aus, gehaltene Taste nicht', () => {
+  const s = createRun(level);
+  s.bewegung({ type: 'DUCK', active: true }); s.bewegung({ type: 'LANE', lane: 1 });
+  for (let i = 0; i < 80; i++) s.advance(1 / 60);
+  assert.equal(s.duck, false); assert.equal(s.spur, 0);
+  s.bewegung({ type: 'DUCK', active: true }, true); s.bewegung({ type: 'LANE', lane: 1 }, true);
+  for (let i = 0; i < 80; i++) s.advance(1 / 60);
+  assert.equal(s.duck, true); assert.equal(s.spur, 1);
+});
+
+// Ganze Kette: Körperpunkte → Messwerte → alle Detektoren wie am Handy → Verzögerung → Spiel.
+// Das simulierte Kind reagiert auf jedes Hindernis mit einer realistischen Bewegung.
+function kind({ fps = 25, latenz = 0.15, vorlauf = 0.55, sprungVor = vorlauf, verlust = 0, aspect = 3 / 4 }) {
+  const ab = new Map(); // Hindernis → Absprung (echte Zeit; der Körper wird nicht langsamer, wenn das Spiel bremst)
+  const s = createRun(level), leitung = [];
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const fx = createFeatureExtractor({ aspect }), arms = createArmsDetector();
+  const engine = createGestureEngine([createJumpDetector(), createDuckDetector(), arms, createSteerDetector({ arms }), createLaneDetector()],
+    (e) => { if (e.type === 'JUMP' || rnd() >= verlust) leitung.push([uhr + latenz, e]); });
+  let uhr = 0, naechstesBild = 0;
+  const glatt = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
+  const haltung = () => {
+    const o = { aspect, shift: (rnd() - 0.5) * 0.04, hipUp: (rnd() - 0.5) * 0.03 };
+    if (s.phase !== 'lauf') return o;
+    for (const h of HINDERNISSE) {
+      const u = s.t - (h.t - vorlauf);
+      if (h.was === 'springen') {
+        if (!ab.has(h) && s.t >= h.t - sprungVor) ab.set(h, uhr);
+        const w = (uhr - ab.get(h)) / 0.5;
+        if (w > 0 && w < 1) o.hipUp += 0.7 * 4 * w * (1 - w);
+      }
+      else {
+        const k = glatt((u + 0.35) / 0.35) * (1 - glatt((s.t - h.t - (h.bis ?? h.halt ?? 0.25)) / 0.35));
+        if (h.was === 'ducken') { o.hipUp -= 0.55 * k; } else o.shift += (h.was === 'rechts' ? 0.9 : -0.9) * k;
+      }
+    }
+    return o;
+  };
+  while (s.phase !== 'fertig' && uhr < 120) {
+    if (uhr >= naechstesBild) { naechstesBild += 1 / fps; engine.update(fx.update(pose(haltung()), uhr * 1000)); }
+    while (leitung.length && leitung[0][0] <= uhr) s.bewegung(leitung.shift()[1]);
+    s.advance(1 / 60);
+    uhr += 1 / 60;
+  }
+  return s;
+}
+for (const o of [{}, { fps: 15, latenz: 0.25, vorlauf: 0.75 }, { verlust: 0.1 }]) {
+  test(`Kette Körperpunkte → Spiel: Kind schafft alle Hindernisse ${JSON.stringify(o)}`, () => {
+    const s = kind(o);
+    assert.deepEqual(HINDERNISSE.filter((_, i) => !s.ergebnis[i]).map((h) => `${h.t} ${h.was}`), []);
+  });
+}
+
+// Echte Verzögerung (Kamera + Erkennung + Funk + Bildschirm) und verschiedene Absprungpunkte des Körpers
+for (const latenz of [0.1, 0.2, 0.35]) {
+  test(`Sprung mit ${latenz} s Verzögerung zählt, egal ob 1,4 s oder erst 0,1 s vor dem Hindernis`, () => {
+    for (const sprungVor of [1.4, 1.0, 0.6, 0.3, 0.2, 0.1]) {
+      const s = kind({ latenz, sprungVor });
+      assert.deepEqual(HINDERNISSE.filter((h, i) => h.was === 'springen' && !s.ergebnis[i]).map((h) => h.t), [], `Absprung ${sprungVor} s vorher`);
+    }
+  });
+}
+
+test('Verpasster Sprung: zu früh, zu spät und gar kein Sprung werden unterschieden', () => {
+  const spiel = (tun) => { const s = eins('springen'); return lauf(s, () => tun(s)); };
+  let da = false;
+  const frueh = spiel((s) => { if (!da && s.t >= 3) { da = true; s.bewegung({ type: 'JUMP' }); } });
+  assert.equal(frueh.find((e) => e.type === 'treffer').grund, 'frueh');
+  const keiner = spiel(() => {});
+  assert.equal(keiner.find((e) => e.type === 'treffer').grund, 'keiner');
+  assert.equal(keiner.filter((e) => e.type === 'spring').length, 1);
+  da = false;
+  const spaet = spiel((s) => { if (!da && s.t >= 5.2) { da = true; s.bewegung({ type: 'JUMP' }); } });
+  assert.equal(spaet.filter((e) => e.type === 'spaet').length, 1);
+});

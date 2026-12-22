@@ -102,9 +102,9 @@ export function createFeatureExtractor(opts = {}) {
   const cfg = { ...POSE, ...opts };
   const aspect = opts.aspect || 4 / 3; // Breite/Höhe, korrigiert x für die Torso-Länge
 
-  let lastT, lostSince, hipY, hipX, shoulderY, torso, torsoRef, hipVel, prevHipY;
+  let lastT, lostSince, hipY, hipX, shoulderY, torso, torsoRef, hipVel, hipVelX, prevHipY;
   let baseline, shoulderBase, baseX;
-  let calibStart, calibN, calibHip, calibSh, calibTorso, calibX;
+  let calib;
   let hipStill, shStill;
 
   function reset() {
@@ -116,20 +116,21 @@ export function createFeatureExtractor(opts = {}) {
     torso = null; // aktuelle (live) Torso-Länge, schrumpft beim Bücken
     torsoRef = null; // Torso-Länge im Stehen = Maßeinheit für alle Messwerte
     hipVel = 0;
+    hipVelX = 0;
     prevHipY = null;
     baseline = null; // Stehhöhe der Hüfte
     shoulderBase = null; // Stehhöhe der Schultern
     baseX = null; // seitliche Standposition der Hüfte (für den Seitschritt)
-    calibStart = null;
-    calibN = 0;
-    calibHip = 0;
-    calibSh = 0;
-    calibTorso = 0;
-    calibX = 0;
+    calib = []; // Messungen der letzten Zeit bis zur Kalibrierung
     hipStill = null;
     shStill = null;
   }
   reset();
+
+  const median = (list, k) => { const w = list.map((c) => c[k]).sort((p, q) => p - q); return w[w.length >> 1]; };
+  // Schwankung ohne die äußersten 10 % (einzelne Ausreißer der Erkennung zählen nicht)
+  const spanne = (list, k) => { const w = list.map((c) => c[k]).sort((p, q) => p - q), r = Math.floor(w.length * 0.1); return w[w.length - 1 - r] - w[r]; };
+  const unruhig = (list) => { const max = cfg.calibrateSpread * median(list, 'torso'); return spanne(list, 'hip') > max || spanne(list, 'sh') > max; };
 
   const blank = (tMs, extra) => ({
     t: tMs, valid: false, hipsOk: false, shouldersOk: false, calibrated: baseline != null,
@@ -148,9 +149,12 @@ export function createFeatureExtractor(opts = {}) {
     const ankles = landmarks && pair(landmarks, LM.LEFT_ANKLE, LM.RIGHT_ANKLE, cfg.minVisibility);
 
     // Zeitbasierte Glättung, Hüfte und Schultern unabhängig (Schultern bleiben auch ohne Hüfte nutzbar).
-    const a = dt > 0 ? alphaFor(dt, cfg.smoothTauS) : 1;
+    // Bei schneller Bewegung weniger glätten (weniger Verzögerung), in Ruhe das Zittern dämpfen.
+    const glatt = (v) => (dt > 0 ? alphaFor(dt, cfg.smoothTauS / (1 + cfg.smoothFast * Math.abs(v))) : 1);
+    const a = glatt(hipVel), ax = glatt(hipVelX);
+    const vorX = hipX;
     if (hips) hipY = hipY == null ? hips.y : hipY + a * (hips.y - hipY);
-    if (hips) hipX = hipX == null ? hips.x : hipX + a * (hips.x - hipX);
+    if (hips) hipX = hipX == null ? hips.x : hipX + ax * (hips.x - hipX);
     if (shoulders) shoulderY = shoulderY == null ? shoulders.y : shoulderY + a * (shoulders.y - shoulderY);
     if (hips && shoulders) {
       const len = Math.hypot((hips.x - shoulders.x) * aspect, hips.y - shoulders.y);
@@ -162,6 +166,7 @@ export function createFeatureExtractor(opts = {}) {
 
     // Hüfte weg: kurz halten, bei langem Verlust neu kalibrieren.
     if (!hips) {
+      hipVelX = 0;
       prevHipY = null; // sonst Geschwindigkeitsspitze beim Wiederauftauchen
       if (lostSince == null) lostSince = tMs;
       const lost = tMs - lostSince;
@@ -184,28 +189,26 @@ export function createFeatureExtractor(opts = {}) {
       hipVel += a * (v - hipVel);
     }
     prevHipY = hipY;
+    if (vorX != null && dt > 0 && norm) hipVelX += ax * (((hipX - vorX) * aspect) / dt / norm - hipVelX);
 
-    // Kalibrierung: Stehhöhe, nur bei sichtbarem Oberkörper und ruhiger Hüfte.
+    // Kalibrierung: Stehhöhe als Median über ein Zeitfenster. Ruhig heißt, die Höhe schwankt darin wenig;
+    // Zittern der Landmarken (kleine Person, wenig Licht) startet die Messung nicht neu.
     if (baseline == null) {
-      if (!shoulders || !torso || Math.abs(hipVel) > cfg.baselineMaxVel) {
-        calibStart = null;
-        calibN = calibHip = calibSh = calibTorso = calibX = 0;
+      if (!shoulders || !torso) {
+        calib = [];
         return blank(tMs, { ...arms, hipsOk: true, shouldersOk: !!shoulders });
       }
-      if (calibStart == null) calibStart = tMs;
-      calibN++;
-      calibHip += hipY;
-      calibSh += shoulderY;
-      calibTorso += torso;
-      calibX += hipX;
-      const progress = Math.min(1, (tMs - calibStart) / cfg.calibrateMs);
-      if (progress < 1 || calibN <= 3) {
+      calib.push({ t: tMs, hip: hipY, sh: shoulderY, torso, x: hipX });
+      while (tMs - calib[0].t > cfg.calibrateMs * 1.5 || (calib.length > 1 && unruhig(calib))) calib.shift();
+      const progress = Math.min(1, (tMs - calib[0].t) / cfg.calibrateMs);
+      if (progress < 1 || calib.length <= 3) {
         return blank(tMs, { ...arms, hipsOk: true, shouldersOk: true, calibProgress: progress });
       }
-      baseline = calibHip / calibN;
-      shoulderBase = calibSh / calibN;
-      torsoRef = calibTorso / calibN;
-      baseX = calibX / calibN;
+      baseline = median(calib, 'hip');
+      shoulderBase = median(calib, 'sh');
+      torsoRef = median(calib, 'torso');
+      baseX = median(calib, 'x');
+      calib = [];
     }
 
     const hipLift = (baseline - hipY) / torsoRef;

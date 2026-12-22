@@ -10,6 +10,8 @@ export const GESTURE_TYPES = Object.freeze({
   STEER: Object.freeze({ kind: 'continuous', label: 'Kippen' }),
   // lane −1 / 0 / +1: Schritt zur linken Seite / Mitte / rechten Seite (aus Sicht des Kindes).
   LANE: Object.freeze({ kind: 'state', label: 'Seitschritt' }),
+  // x −1 … +1, y 0 … 1: Körper stufenlos zur Seite bzw. nach unten; begleitet LANE und DUCK.
+  MOVE: Object.freeze({ kind: 'continuous', label: null }),
 });
 
 export const isGestureType = (type) =>

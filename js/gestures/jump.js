@@ -1,6 +1,6 @@
 // Sprung-Detektor: Zustandsautomat ready → airborne → ready.
 // Auslösung: Hüfte klar über der Grundhöhe UND kurz zuvor schnelle Aufwärtsbewegung,
-// Schultern steigen mit (trennt Sprung von Armheben/Aufrichten).
+// Schultern steigen mit (trennt Sprung von Armheben/Aufrichten). Schwungholen in der Hocke ist erlaubt.
 import { GESTURES } from '../config.js';
 
 export function createJumpDetector(opts = {}) {
@@ -38,7 +38,9 @@ export function createJumpDetector(opts = {}) {
       }
       const shouldersOk =
         f.shoulderLift == null || f.shoulderLift > cfg.shoulderFactor * cfg.minLift;
-      if (f.hipLift > cfg.minLift && peakVel >= cfg.minVel && shouldersOk) {
+      // Abheben am Schwung erkannt (auch aus der Hocke): nicht auf die volle Höhe warten
+      const early = f.hipLift > cfg.earlyLift && f.hipVel >= cfg.earlyVel && (f.shoulderLift == null || f.shoulderLift > -0.05);
+      if (early || (f.hipLift > cfg.minLift && peakVel >= cfg.minVel && shouldersOk)) {
         state = 'airborne';
         airSince = f.t;
         return { type: 'JUMP', lift: f.hipLift, vel: peakVel };

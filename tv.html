@@ -6,6 +6,13 @@
   <title>tildihop – Fernseher</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
+  <!-- für „Bunte Wiese“: gleiche three.js-Datei wie THREE_URL in js/config.js, wird erst beim Spielstart geladen -->
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
 </head>
 <body class="tv">
   <div id="overlay" class="overlay">
@@ -28,11 +35,12 @@
         <p id="setup-wait" class="setup-wait">Kamera startet am Handy …</p>
       </div>
       <div class="setup-side">
-        <h1>Aufstellen</h1>
-        <p class="setup-lead">Stell dich so hin, dass du genau in den Umriss passt.</p>
+        <h1 id="setup-title">Aufstellen</h1>
+        <p id="setup-lead" class="setup-lead"></p>
         <p id="setup-hint" class="setup-hint" role="status"></p>
         <div class="setup-progress"><div id="setup-progress-fill"></div></div>
-        <p class="hint">OK lange drücken = Einrichtung überspringen · ⏯ = Ton an/aus</p>
+        <ol id="setup-steps" class="setup-steps" hidden></ol>
+        <p class="hint"><span id="setup-skip" hidden>OK = Bewegung überspringen · </span>OK lange drücken = Einrichtung überspringen · ⏯ = Ton an/aus</p>
       </div>
     </div>
   </div>
@@ -51,7 +59,7 @@
       <p class="menu-room">Raum: <strong id="menu-room">····</strong></p>
       <p id="menu-error" class="menu-error" role="alert" hidden></p>
       <ul id="game-list" class="game-list"></ul>
-      <p class="hint">◀ ▶ wählen · OK starten · im Spiel: ▲ springen · ▼ ducken · ◀ ▶ lenken · Zurück = Spielauswahl · ⏯ = Ton an/aus</p>
+      <p class="hint">◀ ▶ wählen · OK starten · im Spiel: ▲ springen · ▼ ducken · ◀ ▶ lenken / ausweichen · Zurück = Spielauswahl · ⏯ = Ton an/aus</p>
     </div>
   </div>
 

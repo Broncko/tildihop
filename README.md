@@ -7,7 +7,7 @@ Backendfreies Browser-Jump'n'Run für Kinder: Das Spiel läuft auf dem Fernseher
 1. Am TV (oder Laptop am TV) `…/tv.html` öffnen.
 2. Den angezeigten QR-Code mit dem Handy scannen (oder `…/play.html` öffnen und den 4-stelligen Code eingeben).
 3. Am Handy **„Kamera starten“** tippen und Kamera erlauben.
-4. Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen. Der **Fernseher** zeigt jetzt das Kamerabild mit einem Umriss: so hinstellen, dass man hineinpasst. Der Umriss ist grau (niemand erkannt), orange (Position falsch, der Text sagt, wohin) oder grün (gut). Nach 1,5 s in grüner Position (dabei wird die Stehhöhe kalibriert) geht es zur **Spielauswahl**. `S` am TV überspringt die Einrichtung.
+4. Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen. Der **Fernseher** zeigt jetzt das Kamerabild mit einem Umriss: er passt sich der Größe an. Der Umriss ist grau (niemand erkannt), orange (Position falsch, der Text sagt, wohin) oder grün (gut). Nach 1,5 s in grüner Position (dabei wird die Stehhöhe kalibriert) folgt der **Bewegungstest** (jede Bewegung einmal), dann die **Spielauswahl**. `S` am TV überspringt die Einrichtung.
 
 Ohne Handy lässt sich alles mit der **Fernbedienung** (oder Tastatur) bedienen:
 
@@ -26,10 +26,10 @@ Die Zuordnung steht zentral in `js/input/keys.js` (erkennt `code`, `key` und `ke
 ## Lokal testen
 
 ```sh
-python3 -m http.server 8000
+node tools/serve.mjs 8080   # ohne Browser-Cache; python3 -m http.server kann alte JS-Dateien liefern
 ```
 
-- `http://localhost:8000/tv.html` im einen Tab, `http://localhost:8000/play.html?room=CODE` im anderen (localhost gilt als sicherer Kontext, die Laptop-Kamera funktioniert).
+- `http://localhost:8080/tv.html` im einen Tab, `http://localhost:8080/play.html?room=CODE` im anderen (localhost gilt als sicherer Kontext, die Laptop-Kamera funktioniert).
 - Für echte Handys wird HTTPS benötigt → GitHub-Pages-Deployment nutzen.
 
 ## Spiele
@@ -41,6 +41,12 @@ Ein Spiel ist eine Entität (`js/games/`): Name, Beschreibung, verstandene Beweg
 **Grafik** (#16, Vergleichsbilder in `docs/images/flight-gfx/`): Low-Poly-Stil mit Vertex-Farben und kantiger Schattierung, Kantenglättung und filmischem Tone Mapping, Himmel mit Farbverlauf und Sonne, Hügel außerhalb der Flugbahn (`js/flight/decor.js`), Wolken, Windräder, Vogelschwärme, weiche Blob-Schatten und Partikel (Ring-Funkeln, Crash-Rauch, Kondensstreifen; `js/flight/particles.js`). Die Kamera wackelt beim Crash, der Bildwinkel wächst mit dem Tempo. **Tiere** (#20, `js/flight/animals.js`): Kuh- und Pferdeherden auf den Wiesen, Hühner und Hunde (gern bei Häusern), Katzen auf Dachfirsten; etwa die Hälfte bewegt sich (hin und her laufen, picken, Kreise rennen, am First spazieren). Platzierung fest aus Seed und Abschnitt, nie in Hindernissen; Tiere sind Deko, keine Hindernisse. Geometrien entstehen aus Primitiven (`js/flight/models.js`), jede Objektart bleibt ein `InstancedMesh` (ca. 35 Draw-Calls), kein Post-Processing. Qualitätsstufen: `?quality=low` (ohne Kantenglättung, Wolken, Vögel und Kondensstreifen), `?aa=0` (nur ohne Kantenglättung), `?quality=high` erzwingt die hohe Stufe. Automatisch: Liegt die Bildrate nach dem Start 4 s lang unter 45 FPS, schaltet das Spiel die Effekte ab und startet beim nächsten Mal mit `quality=low` (gemerkt in `localStorage`). `?seed=123` erzeugt immer dieselbe Welt; `node tools/flight-shot.mjs <ordner> [seed]` nimmt damit Vergleichsbilder auf. Figur „Tilda im Flugzeug“ aus Primitiven (`js/characters/tilda-plane.js`, Vorschau der Posen: `docs/figures/tilda-plane.html`), Musik „Himmelsflug“ und Soundeffekte für Ring, Crash und Spielende (`js/audio/sfx.js`).
 
 Ablauf am TV: QR-Code scannen → **Einrichtung** (Kamerabild vom Handy per WebRTC-Medienanruf, Umriss, Positionsbewertung aus `js/pose/position.js`) → **Spielauswahl** (zeigt den Raum-Code) (◀ ▶ und OK, oder Klick) → Spiel. Zurück (bzw. `Esc`) führt zur Auswahl. Reißt die Verbindung zum Handy ab, pausieren Spiel und Musik.
+
+## Prototyp „Bunte Wiese“ (Spike #19)
+
+**Spiel:** In der Spielauswahl (`tv.html`) als „Bunte Wiese“ (`js/games/run.js`, Regeln ohne Grafik in `js/run/state.js`). Das Handy schickt `JUMP`, `DUCK`, `LANE` (Seitschritt) und `MOVE` (stufenlos); Tasten: ▲ ▼ ◀ ▶ (◀ ▶ gedrückt halten = zur Seite stehen). Jedes geschaffte Hindernis gibt einen Stern, Treffer beenden das Spiel nicht („Hoppla!“). Wie früh oder spät eine Bewegung noch zählt, steht in `RUN`: Ein Sprung zählt ab 1,5 s vor dem Hindernis (Pfeil wird grün, kurz danach „Spring!“); wer noch nicht gesprungen ist, erlebt die letzten Meter in Zeitlupe, das gleicht die Verzögerung von Kamera und Funk aus. Verpasste Sprünge melden „Zu früh!“, „Zu spät!“ oder „Kein Sprung!“ (nichts erkannt). Freie Zeit zwischen Hindernissen: `ABSTAND` in `level.js` (3 s). Läuft es dauerhaft unter ca. 49 FPS, senkt das Spiel die innere Auflösung. Browser-Test mit echter Verbindung Handy → TV: `node tools/wiese-smoke.mjs`.
+
+**Vorschau ohne Steuerung:** `docs/spikes/wiese/index.html`: selbstlaufendes Level von 60 Sekunden für das geplante Lauf-Spiel (Vorbild: runder, plastischer Look) mit 14 Hindernissen zum Springen, Ducken und Ausweichen nach links und rechts. Zielgerät ist ein Rechner der Klasse Apple M4, nicht der Fire TV. Start mit OK/Enter oder Klick. Parameter: `?auto=1` (ohne Eingabe, ohne Ton), `?t=12.5` (Standbild), `?debug=1` (FPS), `?res=1280`, `?ao=0`, `?bloom=0`. Alles ist eine Funktion der Zeit; Hindernisse, Schauplätze und Mindestabstand als Tabelle in `level.js`, Figuren in `akteure.js`, Landschaft in `welt.js`, Strecke in `strecke.js`. Modelle: CC0 von Quaternius, siehe `docs/spikes/wiese/assets/QUELLEN.md`. Bilder, Video und Messung: `node tools/wiese-shot.mjs <ordner> 4,12.6 | --video | --messen`.
 
 ## Musik
 
@@ -58,9 +64,9 @@ Standardfigur ist **Tilda** (`GAME.defaultCharacter` in `js/config.js`). Figuren
 
 ## Bewegungserkennung
 
-Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse), **Ducken** (Hocke oder Bücken, für die hängenden Balken), **Arme ausbreiten** (`ARMS_OUT`, Handgelenke oder ersatzweise Ellbogen seitlich auf Schulterhöhe) und **Kippen** (`STEER`, stufenlos −1 … +1, + = das Kind kippt zu seiner rechten Seite; nur bei ausgebreiteten Armen, sonst 0). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`, `{ type: 'ARMS_OUT', active }`, `{ type: 'STEER', value }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
+Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten Start vom CDN geladen, danach gecacht). Aus den Landmarken werden körperrelative Messwerte berechnet (`js/pose/features.js`, Einheit: Torso-Längen, also abstandsunabhängig). Erkannt werden **Springen** (rote Boden-Hindernisse), **Ducken** (Hocke oder Bücken, für die hängenden Balken), **Arme ausbreiten** (`ARMS_OUT`, Handgelenke oder ersatzweise Ellbogen seitlich auf Schulterhöhe) und **Kippen** (`STEER`, stufenlos −1 … +1, + = das Kind kippt zu seiner rechten Seite; nur bei ausgebreiteten Armen, sonst 0). Pro Bewegung gibt es einen Detektor in `js/gestures/`; neue Bewegungen (Ducken, Armgesten, Laufen) kommen als weitere Datei dazu. **Seitschritt** (`LANE`, −1/0/+1) wechselt die Seite. **Stufenlose Bewegung** (`MOVE`, `x` −1 … +1, `y` 0 … 1, `js/gestures/move.js`) lässt die Kamera im Lauf-Spiel dem Körper sofort folgen, ohne auf `LANE`/`DUCK` zu warten. Ein Sprung wird schon am Schwung beim Abheben erkannt (`earlyVel`), auch nach dem Schwungholen in der Hocke. Die Events (`{ type: 'JUMP' }`, `{ type: 'DUCK', active }`, `{ type: 'ARMS_OUT', active }`, `{ type: 'STEER', value }`) gehen per WebRTC an den TV, wo `EVENT_HANDLERS` in `js/tv.js` sie auf Spielaktionen abbildet.
 
-Die Stehhöhe wird während der Einrichtung am TV kalibriert (ruhig im grünen Umriss stehen). Für die Einrichtung muss der ganze Körper von Kopf bis Fuß zu sehen sein; Schwellen in `SETUP` (`js/config.js`).
+Die Stehhöhe wird während der Einrichtung am TV kalibriert (ruhig im grünen Umriss stehen). Der Umriss passt sich Größe, Breite und Platz der Person an (`createOutline` in `js/pose/position.js`); zu sehen sein müssen Kopf und Beine mindestens bis zu den Knien. Danach folgt ein **Bewegungstest** (`js/pose/practice.js`): Springen, Ducken, Schritt links/rechts, Arme ausbreiten und Kippen werden je einmal gemacht, der Umriss macht sie vor, der TV meldet erkannt (✓), „Fast!“, falsche Bewegung oder nicht erkannt (✗, am Ende eine zweite Runde). Wer kleinere Bewegungen macht, bekommt automatisch niedrigere Schwellen. OK überspringt eine Bewegung, OK lange die ganze Einrichtung. Für eine andere Person am Handy „Neu einrichten“ tippen. Schwellen in `SETUP` und `PRACTICE` (`js/config.js`), Test mit simulierter Person: `node tools/practice-smoke.mjs`.
 
 ## Debug & Tuning (play.html)
 
