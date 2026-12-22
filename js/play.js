@@ -1,39 +1,13 @@
 // Smartphone-Controller: Kamera, Bewegungserkennung, Wake Lock, PeerJS-Client.
 // Einrichtung: Nach Verbindung und Kamerastart geht das Kamerabild per Medienanruf an den TV,
 // dazu die Bewertung der Position (SETUP-Nachrichten). Nach der Bestätigung (SETUP_DONE) endet der Anruf.
-import { GESTURES, SETUP, ROOM_LENGTH, roomToPeerId } from './config.js';
-import { assessPosition, createOutline, createSetupTracker, HINTS } from './pose/position.js';
-import { createPractice, practiceText } from './pose/practice.js';
+import { ROOM_LENGTH, roomToPeerId } from './config.js';
+import { createController } from './pose/controller.js';
+import { openFrontCamera, widenCamera } from './pose/camera.js';
 import { createPoseTracker } from './pose/tracker.js';
-import { createFeatureExtractor } from './pose/features.js';
-import { createGestureEngine } from './gestures/index.js';
-import { createJumpDetector } from './gestures/jump.js';
-import { createDuckDetector } from './gestures/duck.js';
-import { createArmsDetector } from './gestures/arms.js';
-import { createSteerDetector } from './gestures/steer.js';
-import { createLaneDetector } from './gestures/lane.js';
-import { createMoveDetector } from './gestures/move.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
-const jumpOpts = {
-  minLift: parseFloat(params.get('lift')) || GESTURES.JUMP.minLift,
-  minVel: parseFloat(params.get('vel')) || GESTURES.JUMP.minVel,
-};
-const duckEnter = parseFloat(params.get('duck')) || GESTURES.DUCK.enterDepth;
-const duckOpts = { enterDepth: duckEnter, exitDepth: duckEnter * (GESTURES.DUCK.exitDepth / GESTURES.DUCK.enterDepth) };
-const armsEnter = parseFloat(params.get('arms')) || GESTURES.ARMS_OUT.enterSpan;
-const armsOpts = {
-  enterSpan: armsEnter,
-  exitSpan: armsEnter * (GESTURES.ARMS_OUT.exitSpan / GESTURES.ARMS_OUT.enterSpan),
-};
-// Seitschritt (Spike #19): ?lane=0.55 = Schwelle in Torso-Längen
-const laneEnter = parseFloat(params.get('lane')) || GESTURES.LANE.enterShift;
-const laneOpts = { enterShift: laneEnter, exitShift: laneEnter * (GESTURES.LANE.exitShift / GESTURES.LANE.enterShift) };
-const steerOpts = {
-  maxDeg: parseFloat(params.get('tiltmax')) || GESTURES.STEER.maxDeg,
-  deadDeg: parseFloat(params.get('tiltdead')) || GESTURES.STEER.deadDeg,
-};
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -58,13 +32,6 @@ let conn = null;
 let peer = null;
 let currentRoom = null;
 let mediaCall = null;
-let setupDone = false;
-let lastSetupSend = 0;
-const setupTracker = createSetupTracker();
-let outline = createOutline();
-let practice = null; // Bewegungstest, beginnt nach guter Position
-let setupRun = Date.now(); // Kennung dieser Einrichtung
-let restarted = false; // am Handy neu angefordert: der TV öffnet die Einrichtung wieder
 let lastCallTry = 0;
 let wakeLock = null;
 
@@ -91,14 +58,7 @@ function connect(room) {
       maybeCallTv();
     });
     conn.on('data', (msg) => {
-      if (msg && msg.type === 'SETUP_SKIP' && practice) practice.skip(msg.step);
-      if (msg && msg.type === 'SETUP_DONE' && !setupDone && (!msg.run || msg.run === setupRun)) {
-        setupDone = true;
-        redoBtn.hidden = false;
-        document.body.dataset.setup = 'done'; // stabiles Merkmal (Statuszeile wird vom nächsten Bild überschrieben)
-        closeCall();
-        setPoseStatus('Fertig eingerichtet – los geht’s! Wähle am Fernseher ein Spiel.');
-      }
+      controller.receive(msg);
     });
     conn.on('close', () => {
       setStatus('Verbindung getrennt – TV neu geladen? QR-Code erneut scannen.', 'err');
@@ -122,7 +82,7 @@ function connect(room) {
 // gekoppelten Handy an.
 function maybeCallTv() {
   const stream = video.srcObject;
-  if (!conn || !conn.open || !stream || setupDone || mediaCall || !peer || !currentRoom) return;
+  if (!conn || !conn.open || !stream || controller.setupDone || mediaCall || !peer || !currentRoom) return;
   const call = peer.call(roomToPeerId(currentRoom), stream);
   if (!call) return;
   mediaCall = call;
@@ -137,63 +97,30 @@ function closeCall() {
   mediaCall = null;
 }
 
-// Einrichtung in zwei Schritten: 1. Position (Umriss passt sich an, Stehhöhe wird gemessen),
-// 2. Bewegungstest (js/pose/practice.js). Der Stand geht gedrosselt an den TV; jede Nachricht enthält
-// alles, weil der Kanal unzuverlässig ist.
-function updateSetup(landmarks, f, tMs) {
-  if (setupDone || !conn || !conn.open) return;
+// Einrichtung läuft (js/pose/controller.js): Anruf an den TV abgelehnt oder verloren → erneut
+function keepCall() {
   const now = performance.now();
-  if (!mediaCall && now - lastCallTry > 1500) { // Anruf abgelehnt oder verloren: erneut
-    lastCallTry = now;
-    maybeCallTv();
-  }
-  const msg = { type: 'SETUP', run: setupRun, restart: restarted, status: 'ok', progress: 1, ready: false };
-  if (!practice) {
-    const pos = assessPosition(landmarks);
-    const r = setupTracker.update(pos.status, f.calibrated && !f.calibrating, tMs);
-    if (r.started) { // die Person steht jetzt dort, wo sie spielt: Stehhöhe neu messen
-      features.reset();
-      engine.reset();
-    }
-    Object.assign(msg, { status: r.status, progress: r.progress });
-    lastOutline = outline.update(pos, landmarks, tMs);
-    if (r.ready) practice = createPractice({ jump: jumpDetector, duck: duckDetector, lane: laneDetector, arms: armsDetector, steer: steerDetector });
-    setPoseStatus(`Schau auf den Fernseher: ${HINTS[r.status]}`);
-  }
-  if (practice) {
-    const p = practice.update(f, frameEvents);
-    Object.assign(msg, { practice: p, ready: p.ready });
-    setPoseStatus(practiceText(p));
-  }
-  msg.outline = lastOutline;
-  if (msg.ready || now - lastSetupSend >= SETUP.sendIntervalMs) {
-    lastSetupSend = now;
-    conn.send(msg);
-  }
+  if (controller.setupDone || mediaCall || now - lastCallTry <= 1500) return;
+  lastCallTry = now;
+  maybeCallTv();
 }
-let lastOutline = null;
 
-// Jede Einrichtung beginnt von vorn, immer mit Bewegungstest und den Standard-Schwellen.
-function beginSetup() {
-  Object.assign(jumpDetector.cfg, GESTURES.JUMP, jumpOpts);
-  Object.assign(duckDetector.cfg, GESTURES.DUCK, duckOpts);
-  Object.assign(laneDetector.cfg, GESTURES.LANE, laneOpts);
-  Object.assign(armsDetector.cfg, GESTURES.ARMS_OUT, armsOpts);
-  features.reset();
-  engine.reset();
-  setupDone = false;
-  setupRun = Date.now();
-  practice = null;
+function beginSetup(opts) {
+  controller.begin(opts);
   delete document.body.dataset.setup;
-  setupTracker.reset();
-  outline.reset();
+}
+
+function onSetupDone() {
+  redoBtn.hidden = false;
+  document.body.dataset.setup = 'done'; // stabiles Merkmal (Statuszeile wird vom nächsten Bild überschrieben)
+  closeCall();
+  setPoseStatus('Fertig eingerichtet – los geht’s! Wähle am Fernseher ein Spiel.');
 }
 
 // Neue Person oder neuer Platz: Einrichtung vom Handy aus neu starten.
 function redoSetup() {
-  restarted = true;
   redoBtn.hidden = true;
-  beginSetup();
+  beginSetup({ restart: true });
 }
 
 // Sendet ein Gesten-Event ({ type, ... }) an den TV.
@@ -243,30 +170,25 @@ function setPoseStatus(text) {
   poseStatusEl.textContent = text;
 }
 
-// Neue Bewegung = Detektor hier ergänzen (siehe js/gestures/).
-const jumpDetector = createJumpDetector(jumpOpts);
-const duckDetector = createDuckDetector(duckOpts);
-const armsDetector = createArmsDetector(armsOpts);
-const steerDetector = createSteerDetector({ ...steerOpts, arms: armsDetector }); // nach armsDetector
-const laneDetector = createLaneDetector(laneOpts);
-let frameEvents = []; // Events des aktuellen Bildes für den Bewegungstest
-const engine = createGestureEngine([jumpDetector, duckDetector, armsDetector, steerDetector, laneDetector, createMoveDetector({ lane: laneDetector, duck: duckDetector })], (evt) => {
-  frameEvents.push(evt);
-  sendEvent(evt);
+const controller = createController({
+  params,
+  onEvent: sendEvent,
+  onSetup: (msg) => conn.send(msg),
+  onText: setPoseStatus,
+  onDone: onSetupDone,
 });
-let features = createFeatureExtractor({ aspect: 3 / 4 });
+const { jump: jumpDetector, duck: duckDetector, arms: armsDetector, steer: steerDetector, lane: laneDetector } = controller.detectors;
 const jumpCfg = jumpDetector.cfg;
 
 const tracker = createPoseTracker(video, {
   onPose(landmarks, tMs) {
     fpsCount++;
-    const f = features.update(landmarks, tMs);
-    frameEvents = [];
-    engine.update(f);
-    updateSetup(landmarks, f, tMs);
+    const connected = !!(conn && conn.open);
+    if (connected) keepCall();
+    const f = controller.update(landmarks, tMs, { connected });
 
-    if (!setupDone && conn && conn.open) {
-      // Hinweise kommen aus updateSetup (Einrichtung läuft am Fernseher)
+    if (!controller.setupDone && connected) {
+      // Hinweise kommen aus dem Controller (Einrichtung läuft am Fernseher)
     } else if (f.calibrating && f.hipsOk) {
       setPoseStatus(
         f.shouldersOk
@@ -321,55 +243,6 @@ function drawSkeleton(landmarks) {
   }
 }
 
-// Hochformat (Handy steht aufrecht, Kind passt von Kopf bis Fuß ins Bild). 3:4 nutzt meist
-// den vollen Sensor; 9:16 würde seitlich beschneiden. Auf Querformat-Geräten (Laptop) wird
-// 4:3 angefordert.
-const PORTRAIT = window.matchMedia('(orientation: portrait)').matches;
-const VIDEO_BASE = PORTRAIT
-  ? { width: { ideal: 480 }, height: { ideal: 640 }, aspectRatio: { ideal: 3 / 4 } }
-  : { width: { ideal: 640 }, height: { ideal: 480 }, aspectRatio: { ideal: 4 / 3 } };
-// Nur die Frontkamera. Die Rückkamera würde das Kind nicht zeigen (Vorschau/Einrichtung
-// wären falsch), deshalb wird sie aktiv abgelehnt.
-async function openFrontCamera() {
-  const constraints = { ...VIDEO_BASE, facingMode: { exact: 'user' } };
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
-  } catch (err) {
-    if (err.name !== 'OverconstrainedError') throw err;
-    // Gerät ohne Frontkamera-Angabe (z. B. Laptop-Webcam am Test-Setup): ohne exact versuchen,
-    // das Ergebnis unten trotzdem prüfen.
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { ...VIDEO_BASE, facingMode: 'user' },
-      audio: false,
-    });
-  }
-  const track = stream.getVideoTracks()[0];
-  const facing = track.getSettings().facingMode;
-  if (facing === 'environment') {
-    stream.getTracks().forEach((t) => t.stop());
-    throw new Error('Es wurde die Rückkamera geliefert. Bitte die Frontkamera nutzen.');
-  }
-  return stream;
-}
-
-// Zoom auf das Minimum (größtes Sichtfeld), falls die Kamera Zoom unterstützt.
-async function widenCamera(stream) {
-  let info = 'Weitwinkel: kein Zoom verfügbar';
-  try {
-    const track = stream.getVideoTracks()[0];
-    const caps = track.getCapabilities ? track.getCapabilities() : {};
-    if (caps.zoom) {
-      await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
-      info = `Zoom ${caps.zoom.min}×`;
-    }
-  } catch (err) {
-    console.warn('Zoom-Einstellung fehlgeschlagen', err);
-  }
-  console.info(info);
-  return { stream, info };
-}
-
 async function startCamera() {
   startBtn.disabled = true;
   try {
@@ -386,8 +259,7 @@ async function startCamera() {
     // Vorschau im echten Seitenverhältnis (Querformat-Streams, z. B. Laptop, füllen die Breite).
     previewWrap.style.aspectRatio = `${overlay.width} / ${overlay.height}`;
     if (overlay.width > overlay.height) previewWrap.style.width = '100%';
-    features = createFeatureExtractor({ aspect: overlay.width / overlay.height });
-    outline = createOutline(overlay.width / overlay.height);
+    controller.setAspect(overlay.width / overlay.height);
     requestWakeLock();
     maybeCallTv(); // Kamerabild schon während die Erkennung lädt
     startBtn.textContent = 'Kamera läuft';
@@ -400,8 +272,7 @@ async function startCamera() {
       startBtn.textContent = 'Erneut versuchen';
       return;
     }
-    features.reset();
-    engine.reset();
+    controller.reset();
     tracker.start();
     maybeCallTv();
   } catch (err) {

@@ -15,7 +15,7 @@ const KEYS = { Escape: 27, Enter: 13, ArrowLeft: 37, ArrowRight: 39, Space: 32 }
 
 // fakeCamera: Chrome liefert ein Testbild als Kamera und erlaubt sie ohne Nachfrage.
 // gpu: echte Grafikkarte statt Software-Renderer (nur damit sind Bildzeiten aussagekräftig).
-export async function openBrowser({ width = 1280, height = 720, fakeCamera = false, gpu = false } = {}) {
+export async function openBrowser({ width = 1280, height = 720, fakeCamera = false, cameraFile = null, gpu = false } = {}) {
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     try {
@@ -39,6 +39,7 @@ export async function openBrowser({ width = 1280, height = 720, fakeCamera = fal
     `--window-size=${width},${height}`,
     '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check',
     ...(fakeCamera ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : []),
+    ...(cameraFile ? [`--use-file-for-fake-video-capture=${cameraFile}`] : []), // .mjpeg oder .y4m statt Testbild
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsBrowser = await new Promise((resolve, reject) => {
@@ -139,7 +140,7 @@ async function attachPage(wsUrl, base) {
       const letter = /^Key[A-Z]$/.test(code) ? code.slice(3) : null;
       const vk = KEYS[code] ?? (letter ? letter.charCodeAt(0) : 0);
       const keyText = code === 'Space' ? ' ' : letter ? letter.toLowerCase() : code;
-      const ev = { key: keyText, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
+      const ev = { key: keyText, code, windowsVirtualKeyCode: vk, ...(letter ? {} : { nativeVirtualKeyCode: vk }) }; // Buchstaben: falscher Mac-Code verbirgt sonst das Fenster
       if (type !== 'up') await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
       if (type !== 'down') await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
     },

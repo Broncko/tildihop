@@ -23,7 +23,7 @@ const bis = async (t) => { while ((await zeit()) < t) await sleep(15); };
 let phone;
 try {
   await b.cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-  await b.goto('tv.html?debug=1');
+  await b.goto('tv.html?debug=1&camera=off');
   await b.waitFor("/^[A-Z2-9]{4}$/.test(document.getElementById('room-code').textContent)", 20000, 'Raum-Code');
   const raum = await b.evaluate("document.getElementById('room-code').textContent");
   phone = await b.newPage();
@@ -76,7 +76,7 @@ try {
   check(await b.evaluate("(()=>{const r=document.querySelector('canvas#game').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2&&r.left<2&&r.top<2})()"), `Bild füllt den Schirm (innere Breite ${await b.evaluate("document.querySelector('canvas#game').width")})`);
   if (SHOTS) { await sleep(600); await b.screenshot(join(SHOTS, 'ergebnis.png')); }
   console.log('  Bildrate:', await b.evaluate("(()=>{const d=_z.slice(1).map((x,i)=>x-_z[i]).sort((a,b)=>a-b);return `${(1000*d.length/(_z.at(-1)-_z[0])).toFixed(1)} FPS, p99 ${d[Math.floor(d.length*.99)].toFixed(0)} ms, max ${d.at(-1).toFixed(0)} ms`})()"));
-  await sleep(3000);
+  await sleep(3600); // das Spiel nimmt Sprünge erst 3 s nach dem Ziel an
   await phone.evaluate("document.getElementById('test-jump').click()");
   if (NR === 1) await b.waitFor("document.querySelector('.run-hud .rh-result')?.classList.contains('hidden') && document.getElementById('loading').classList.contains('hidden')", 30000, 'Level 2 nach dem Ziel');
   else await b.waitFor("document.querySelector('.rh-result').classList.contains('hidden') && document.querySelector('.run-hud [data-r=score]').textContent === '0'", 3000, 'Neustart per Sprung');

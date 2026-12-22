@@ -1,6 +1,6 @@
 # tildihop
 
-Backendfreies Browser-Jump'n'Run für Kinder: Das Spiel läuft auf dem Fernseher, ein Smartphone erkennt per Kamera echte Sprünge und schickt sie per WebRTC (PeerJS) an den TV. Spezifikation: [idea.md](idea.md).
+Backendfreies Browser-Jump'n'Run für Kinder: Das Spiel läuft auf dem Fernseher, ein Smartphone erkennt per Kamera echte Sprünge und schickt sie per WebRTC (PeerJS) an den TV. Hat das Gerät selbst eine Kamera (z. B. MacBook), geht es auch ohne Handy. Spezifikation: [idea.md](idea.md).
 
 ## Spielen
 
@@ -8,6 +8,8 @@ Backendfreies Browser-Jump'n'Run für Kinder: Das Spiel läuft auf dem Fernseher
 2. Den angezeigten QR-Code mit dem Handy scannen (oder `…/play.html` öffnen und den 4-stelligen Code eingeben).
 3. Am Handy **„Kamera starten“** tippen und Kamera erlauben.
 4. Handy aufrecht (Hochformat) in 2–3 m Abstand aufstellen. Der **Fernseher** zeigt jetzt das Kamerabild mit einem Umriss: er passt sich der Größe an. Der Umriss ist grau (niemand erkannt), orange (Position falsch, der Text sagt, wohin) oder grün (gut). Nach 1,5 s in grüner Position (dabei wird die Stehhöhe kalibriert) folgt der **Bewegungstest** (jede Bewegung einmal), dann die **Spielauswahl**. `S` am TV überspringt die Einrichtung.
+
+**Eigene Kamera (z. B. MacBook):** Findet `tv.html` eine Kamera am Gerät, ist auf dem Startbild **„Mit dieser Kamera spielen“** vorausgewählt; der QR-Code fürs Handy bleibt daneben. Die Kamera geht erst nach Klick/OK an, das Bild bleibt auf dem Gerät. Einrichtung und Bewegungstest sind dieselben wie mit dem Handy. Wechseln: in der Spielauswahl „Kamera ändern oder neu einrichten“ (`K`), oder einfach mit dem Handy verbinden, dann übernimmt es. `tv.html?camera=off` bietet nur das Handy an.
 
 Ohne Handy lässt sich alles mit der **Fernbedienung** (oder Tastatur) bedienen:
 
@@ -76,6 +78,8 @@ Das Handy erkennt den Körper per **MediaPipe Pose** (Modell wird beim ersten St
 
 Die Stehhöhe wird während der Einrichtung am TV kalibriert (ruhig im grünen Umriss stehen). Der Umriss passt sich Größe, Breite und Platz der Person an (`createOutline` in `js/pose/position.js`); zu sehen sein müssen Kopf und Beine mindestens bis zu den Knien. Danach folgt ein **Bewegungstest** (`js/pose/practice.js`): Springen, Ducken, Schritt links/rechts, Arme ausbreiten und Kippen werden je einmal gemacht, der Umriss macht sie vor, der TV meldet erkannt (✓), „Fast!“, falsche Bewegung oder nicht erkannt (✗, am Ende eine zweite Runde). Wer kleinere Bewegungen macht, bekommt automatisch niedrigere Schwellen. OK überspringt eine Bewegung, OK lange die ganze Einrichtung. Für eine andere Person am Handy „Neu einrichten“ tippen. Schwellen in `SETUP` und `PRACTICE` (`js/config.js`), Test mit simulierter Person: `node tools/practice-smoke.mjs`.
 
+**Aufbau:** `js/pose/controller.js` (Detektoren, Einrichtung) nutzen Handy (`js/play.js`) und eigene Kamera (`js/local-camera.js`) gemeinsam. Mit eigener Kamera rechnet MediaPipe in einem Worker (`js/pose/worker.js`), damit das Spiel flüssig bleibt; klappt das nicht, übernimmt der Hauptthread (`?pose=main` erzwingt ihn). Browser-Test: `node tools/camera-smoke.mjs`.
+
 ## Debug & Tuning (play.html)
 
 | Parameter | Bedeutung | Standard |
@@ -88,6 +92,8 @@ Die Stehhöhe wird während der Einrichtung am TV kalibriert (ruhig im grünen U
 | `tiltmax=30` | Neigung in Grad, ab der voll gelenkt wird (Kippen) | `30` |
 | `tiltdead=5` | Totzone der Neigung in Grad (darunter geradeaus) | `5` |
 | `lane=0.55` | Seitschritt (Spike #19): so weit (Torso-Längen) muss die Hüfte zur Seite, damit die Spur wechselt | `0.55` |
+
+Mit eigener Kamera gelten die Schwellen (alle außer `debug`) genauso an `tv.html`.
 
 Beispiel: `play.html?room=A7K9&debug=1&lift=0.15`
 

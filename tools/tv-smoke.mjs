@@ -32,7 +32,7 @@ const check = (ok, text) => {
 };
 
 try {
-  await goto('tv.html?debug=1');
+  await goto('tv.html?debug=1&camera=off');
   await waitFor("document.readyState === 'complete' && !!document.querySelector('.game-card')", 20000, 'TV-Seite geladen');
   await key('Enter'); // OK auf der Fernbedienung: ohne Handy weiter
   await waitFor(MENU_OPEN, 5000, 'Spielauswahl offen');
