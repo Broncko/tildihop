@@ -190,3 +190,40 @@ test('Level 2 ist gesperrt, bis Level 1 gespielt wurde', () => {
   merkeLevel(1); // Level 1 nochmal: Fortschritt bleibt
   assert.equal(gespieltesLevel(), 2);
 });
+
+test('Level 2: ein Treffer führt nach kurzer Pause zum Neustart, das Ziel kommt erst ohne Fehler', () => {
+  const L = LEVELS[1], s = createRun({ hindernisse: L.HINDERNISSE, dauer: DAUER }, L.REGELN), ev = [];
+  let pauseS = 0, maxT = 0;
+  for (let i = 0; i < 60 * 60 && !ev.some((e) => e.type === 'neustart'); i++) {
+    ev.push(...s.advance(1 / 60));
+    if (s.phase === 'pause') { pauseS += 1 / 60; maxT = s.t; }
+  }
+  assert.deepEqual(ev.filter((e) => ['treffer', 'pause', 'neustart', 'ziel', 'geschafft'].includes(e.type)).map((e) => e.type), ['treffer', 'pause', 'neustart']);
+  assert.ok(Math.abs(pauseS - RUN.pause) < 0.1, `Pause ${pauseS}`);
+  assert.ok(maxT < L.HINDERNISSE[1].t - 1, 'rollt vor dem nächsten Hindernis aus');
+  assert.deepEqual([s.phase, s.t, s.geschafft, s.trefferZeit.size, s.ergebnis.some((x) => x !== null)], ['countdown', RUN.startT, 0, 0, false]);
+});
+
+test('Level 2: Treffer beim allerletzten Hindernis zählt auch, danach ist ein fehlerfreier Lauf im Ziel', () => {
+  const regeln = LEVELS[1].REGELN, s = createRun({ hindernisse: [{ t: 3, was: 'springen', art: 'x' }, { t: 6, was: 'links', art: 'x' }], dauer: 9 }, regeln);
+  let runde = 0;
+  const ev = lauf(s, () => {
+    if (!s.sprung && s.t > 2.5 && s.t < 2.6) s.bewegung({ type: 'JUMP' });
+    if (runde && s.t > 5.5 && s.t < 6.2) s.bewegung({ type: 'LANE', lane: -1 });
+    if (s.phase === 'pause') runde = 1;
+  });
+  assert.equal(ev.filter((e) => e.type === 'neustart').length, 1);
+  assert.deepEqual(ev.at(-1), { type: 'ziel', geschafft: 2, gesamt: 2, sterne: 3 });
+});
+
+test('Pause: Sprung in der Luft wird beendet, später Sprung meldet „zu spät“ und startet nichts', () => {
+  const regeln = LEVELS[1].REGELN;
+  const a = createRun({ hindernisse: [{ t: 3, was: 'links', art: 'x' }], dauer: 9 }, regeln);
+  for (let i = 0; i < 600 && a.phase !== 'pause'; i++) { if (a.t > 2.6 && !a.sprung) a.bewegung({ type: 'JUMP' }); a.advance(1 / 60); }
+  a.advance(0.25); for (let i = 0; i < 60; i++) a.advance(1 / 60);
+  assert.deepEqual([a.phase, a.sprung, a.hoch], ['pause', null, 0]);
+  const b = createRun({ hindernisse: [{ t: 3, was: 'springen', art: 'x' }], dauer: 9 }, regeln), ev = [];
+  while (b.phase !== 'pause') b.advance(1 / 60);
+  b.advance(0.2); b.bewegung({ type: 'JUMP' }); ev.push(...b.advance(0.1));
+  assert.deepEqual([ev.map((e) => e.type), b.sprung], [['spaet'], null]);
+});
