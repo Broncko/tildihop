@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as K from './strecke.js';
-import * as LEVEL from './level.js';
+import { LEVELS } from './level.js';
+
+// Bäume und Lichtungen richten sich immer nach Level 1: Die Welt ist in allen Leveln dieselbe.
+const WELT = LEVELS[0];
 
 export const uZeit = { value: 0 };
 export const SONNE = new THREE.Vector3(-0.62, 0.74, 0.34).normalize();
@@ -374,11 +377,11 @@ function sammler(scene, natur) {
 
 // Freie Flächen für Auftritte (keine Bäume): [s von, s bis, d von, d bis]
 const FREI = [
-  ...LEVEL.HERDEN.map(([t]) => [K.S(t) - 25, K.S(t) + 22, -45, 45]), // Herden und Felsen
+  ...WELT.HERDEN.map(([t]) => [K.S(t) - 25, K.S(t) + 22, -45, 45]), // Herden und Felsen
   [K.FLUSS - 17, K.FLUSS + 17, -60, 60],
-  ...LEVEL.KANONEN.map((t) => [K.S(t) - 13, K.S(t) + 18, -13, 13]),
-  [K.S(LEVEL.PILZWALD[0]) - 4, K.S(LEVEL.PILZWALD[1]) + 4, -23, 23],
-  [K.S(LEVEL.TREX_T) - 9, K.S(LEVEL.TREX_T) + 11, 0, 40], // T-Rex
+  ...WELT.KANONEN.map((t) => [K.S(t) - 13, K.S(t) + 18, -13, 13]),
+  [K.S(WELT.PILZWALD[0]) - 4, K.S(WELT.PILZWALD[1]) + 4, -23, 23],
+  [K.S(WELT.TREX_T) - 9, K.S(WELT.TREX_T) + 11, 0, 40], // T-Rex
   [K.ENDE - 14, K.ENDE + 26, -15, 15], // Ziel
 ];
 const frei = (d, s, r = 0) => FREI.some(([a, b, c, e]) => s > a - r && s < b + r && d > c - r && d < e + r);
@@ -525,7 +528,7 @@ function kulisse(scene, req) {
 }
 
 // ---------------------------------------------------------------- Brücke und Zaun
-function bauten(scene) {
+function bauten(scene, level) {
   const holz = (f) => new THREE.MeshStandardMaterial({ color: f, roughness: 0.7 });
   const bretterGeo = new RoundedBoxGeometry(5.4, 0.2, 0.62, 3, 0.08), n = 30;
   const bretter = new THREE.InstancedMesh(bretterGeo, holz('#ffffff'), n);
@@ -557,8 +560,9 @@ function bauten(scene) {
   }
   // Zaun aus runden, bunten Pfosten (abschnittsweise)
   const orte = [];
-  const zaunFrei = (s) => K.flussAbstand(0, s) > 13 && LEVEL.HERDEN.every(([t]) => Math.abs(s - K.S(t)) > 13) && Math.abs(s - K.S(LEVEL.TREX_T)) > 9
-    && LEVEL.HINDERNISSE.every((h) => !['stamm', 'balken', 'schlauch'].includes(h.art) || Math.abs(s - K.S(h.t)) > 1.2);
+  const zaunFrei = (s) => K.flussAbstand(0, s) > 13 && level.HERDEN.every(([t]) => Math.abs(s - K.S(t)) > 13) && (!level.TREX_T || Math.abs(s - K.S(level.TREX_T)) > 9)
+    && !(level.KOENIG && s > K.S(level.KOENIG.von) && s < K.S(level.KOENIG.bis))
+    && level.HINDERNISSE.every((h) => !['stamm', 'balken', 'schlauch', 'pendel'].includes(h.art) || Math.abs(s - K.S(h.t)) > 1.2);
   for (let a = 8, i = 0; a < K.ENDE - 26; a += 20 + rnd() * 6, i++) for (let s = a, b = a + 13 + rnd() * 8; s <= b; s += 0.62) if (zaunFrei(s)) orte.push([i % 2 ? -3.15 : 3.15, s]);
   for (const seite of [-1, 1]) for (let s = K.ENDE - 24; s <= K.ENDE - 9; s += 0.62) orte.push([seite * 3.15, s]);
   const pfosten = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.21, 0.62, 6, 16), holz('#ffffff'), orte.length);
@@ -586,7 +590,7 @@ function bauten(scene) {
   };
 }
 
-export function baueWelt({ scene, renderer, natur, req }) {
+export function baueWelt({ scene, renderer, natur, req, level }) {
   const rausch = rauschTextur();
   scene.fog = new THREE.Fog(HORIZONT, 55, 520);
   const dom = himmel(scene, renderer);
@@ -595,7 +599,7 @@ export function baueWelt({ scene, renderer, natur, req }) {
   const grasZeige = gras(scene, rausch);
   const pflanzenZeige = pflanzen(scene, natur);
   const kulisseZeit = kulisse(scene, req);
-  const bautenZeit = bauten(scene);
+  const bautenZeit = bauten(scene, level);
   const sonne = new THREE.DirectionalLight('#ffedc9', 3.6);
   sonne.castShadow = true;
   sonne.shadow.mapSize.set(4096, 4096);

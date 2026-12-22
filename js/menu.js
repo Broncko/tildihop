@@ -18,10 +18,21 @@ export function createGameMenu({ root, list, games, onSelect }) {
     const moves = document.createElement('em');
     moves.textContent = game.gestures.map((g) => GESTURE_TYPES[g].label).filter(Boolean).join(' · ');
     btn.append(title, desc, moves);
-    btn.addEventListener('click', () => onSelect(game.id));
+    btn.addEventListener('click', () => { if (!game.gesperrt?.()) onSelect(game.id); });
     li.append(btn);
     list.append(li);
     buttons.push(btn);
+  }
+
+  // Gesperrte Spiele (z. B. Level 2 vor Level 1) bleiben sichtbar, lassen sich aber nicht starten.
+  function sperren() {
+    games.forEach((game, i) => {
+      const grund = game.gesperrt?.() || null, btn = buttons[i];
+      btn.classList.toggle('gesperrt', !!grund);
+      btn.setAttribute('aria-disabled', String(!!grund));
+      btn.querySelector('strong').textContent = (grund ? '🔒 ' : '') + game.name;
+      btn.querySelector('span').textContent = grund || game.description || '';
+    });
   }
 
   function move(delta) {
@@ -44,6 +55,7 @@ export function createGameMenu({ root, list, games, onSelect }) {
   return {
     show() {
       open = true;
+      sperren();
       root.classList.remove('hidden');
       (buttons[0] || root).focus();
     },

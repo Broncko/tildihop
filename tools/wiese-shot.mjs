@@ -7,12 +7,13 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openBrowser } from './browser.mjs';
 
+const LEVEL = process.env.LEVEL || 1; // LEVEL=2 node tools/wiese-shot.mjs …
 const [dir = '.', was = '0.5', fps = '30', von = '0', bis = ''] = process.argv.slice(2);
 await mkdir(dir, { recursive: true });
 const b = await openBrowser({ width: 1920, height: 1080, gpu: true });
 await b.cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
 try {
-  await b.goto('docs/spikes/wiese/index.html?t=0.5');
+  await b.goto(`docs/spikes/wiese/index.html?t=0.5&level=${LEVEL}`);
   await b.waitFor('document.body && document.body.dataset.ready === "1"', 60000).catch((e) => { throw new Error(`${e.message}\n${b.errors.join('\n')}`); });
   console.log('GPU:', await b.evaluate('wiese.gpu()'), '· Laden', Math.round(await b.evaluate('wiese.ladeMs')), 'ms');
   if (was === '--messen') {

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, RUN } from '../js/run/state.js';
-import { HINDERNISSE, DAUER, ABSTAND, SPRUNG_AB } from '../docs/spikes/wiese/level.js';
+import { LEVELS, DAUER, SPRUNG_AB } from '../docs/spikes/wiese/level.js';
+import { gespieltesLevel, merkeLevel } from '../js/games/run.js';
 import { getGame } from '../js/games/index.js';
 import { createFeatureExtractor } from '../js/pose/features.js';
 import { createGestureEngine } from '../js/gestures/index.js';
@@ -12,6 +13,7 @@ import { createSteerDetector } from '../js/gestures/steer.js';
 import { createLaneDetector } from '../js/gestures/lane.js';
 import { pose } from './helpers.mjs';
 
+const { HINDERNISSE, ABSTAND } = LEVELS[0];
 const level = { hindernisse: HINDERNISSE, dauer: DAUER };
 // Läuft bis zum Ziel; tick(spiel) vor jedem Schritt.
 function lauf(spiel, tick = () => {}) {
@@ -96,9 +98,10 @@ test('Verlorenes „aufgestanden“/„Mitte“: Zustand vom Handy läuft aus, g
 
 // Ganze Kette: Körperpunkte → Messwerte → alle Detektoren wie am Handy → Verzögerung → Spiel.
 // Das simulierte Kind reagiert auf jedes Hindernis mit einer realistischen Bewegung.
-function kind({ fps = 25, latenz = 0.15, vorlauf = 0.55, sprungVor = vorlauf, verlust = 0, aspect = 3 / 4 }) {
+function kind({ fps = 25, latenz = 0.15, vorlauf = 0.55, sprungVor = vorlauf, verlust = 0, aspect = 3 / 4, nr = 1 }) {
+  const L = LEVELS[nr - 1], HINDERNISSE = L.HINDERNISSE;
   const ab = new Map(); // Hindernis → Absprung (echte Zeit; der Körper wird nicht langsamer, wenn das Spiel bremst)
-  const s = createRun(level), leitung = [];
+  const s = createRun({ hindernisse: HINDERNISSE, dauer: DAUER }, L.REGELN), leitung = [];
   let seed = 5;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const fx = createFeatureExtractor({ aspect }), arms = createArmsDetector();
@@ -159,4 +162,31 @@ test('Verpasster Sprung: zu früh, zu spät und gar kein Sprung werden unterschi
   da = false;
   const spaet = spiel((s) => { if (!da && s.t >= 5.2) { da = true; s.bewegung({ type: 'JUMP' }); } });
   assert.equal(spaet.filter((e) => e.type === 'spaet').length, 1);
+});
+
+test('Level 2: etwas schwerer als Level 1, neue Hindernisse, Endgegner mit vier Angriffen', () => {
+  const [a, b] = LEVELS, arten = (l) => new Set(l.HINDERNISSE.map((h) => h.art));
+  assert.ok(b.ABSTAND < a.ABSTAND && b.ABSTAND >= 2.5);
+  assert.equal(b.HINDERNISSE.length, a.HINDERNISSE.length + 1);
+  for (const art of ['pendel', 'bienen']) assert.ok(arten(b).has(art) && !arten(a).has(art), art);
+  assert.deepEqual(b.HINDERNISSE.slice(-4).map((h) => [h.art, h.was]), [['schlag', 'links'], ['feger', 'springen'], ['schnapper', 'ducken'], ['koenig', 'springen']]);
+  assert.ok(b.HINDERNISSE.at(-1).t < DAUER - 3);
+});
+
+for (const o of [{}, { fps: 15, latenz: 0.25, vorlauf: 0.75 }, { latenz: 0.2, sprungVor: 0.2 }, { sprungVor: 1.4 }]) {
+  test(`Level 2: Kind schafft alle Hindernisse ${JSON.stringify(o)}`, () => {
+    const s = kind({ ...o, nr: 2 });
+    assert.deepEqual(LEVELS[1].HINDERNISSE.filter((_, i) => !s.ergebnis[i]).map((h) => `${h.t} ${h.was}`), []);
+  });
+}
+
+test('Level 2 ist gesperrt, bis Level 1 gespielt wurde', () => {
+  assert.equal(gespieltesLevel(), 0);
+  assert.equal(getGame('run').gesperrt(), null);
+  assert.match(getGame('run2').gesperrt(), /Level 1/);
+  merkeLevel(1);
+  assert.equal(getGame('run2').gesperrt(), null);
+  merkeLevel(2);
+  merkeLevel(1); // Level 1 nochmal: Fortschritt bleibt
+  assert.equal(gespieltesLevel(), 2);
 });

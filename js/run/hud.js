@@ -11,7 +11,8 @@ export function createRunHud(anchor) {
         <h1 data-r="title"></h1>
         <p class="rh-stars" data-r="stars"></p>
         <p class="fh-final"><strong data-r="final"></strong> Hindernisse geschafft</p>
-        <p class="hint">Springen oder OK = nochmal · Zurück = Spielauswahl</p>
+        <p class="rh-weiter" data-r="weiter" hidden></p>
+        <p class="hint"><span data-r="taste">Springen oder OK = nochmal</span> · Zurück = Spielauswahl</p>
       </div>
     </div>`;
   const el = Object.fromEntries([...root.querySelectorAll('[data-r]')].map((e) => [e.dataset.r, e]));
@@ -24,7 +25,10 @@ export function createRunHud(anchor) {
       void el.pop.offsetWidth; // Animation neu starten
       el.pop.classList.add('show');
     },
-    showResult({ geschafft, gesamt, sterne }) {
+    showResult({ geschafft, gesamt, sterne, weiter = null }) {
+      el.weiter.hidden = !weiter;
+      el.weiter.textContent = weiter ? `Level ${weiter} ist offen!` : '';
+      el.taste.textContent = weiter ? `Springen oder OK = Level ${weiter}` : 'Springen oder OK = nochmal';
       el.title.textContent = ['Geschafft!', 'Gut gemacht!', 'Fantastisch!'][sterne - 1];
       el.stars.textContent = '★'.repeat(sterne);
       el.final.textContent = `${geschafft} von ${gesamt}`;
