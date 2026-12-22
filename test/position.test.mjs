@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessPosition, createSetupTracker, STATUS, HINTS } from '../js/pose/position.js';
+import { assessPosition, createOutline, createSetupTracker, STATUS, HINTS } from '../js/pose/position.js';
 import { SETUP } from '../js/config.js';
 
 // Stehende Person: Nase bei top, Knöchel bei top + h, Hüftmitte bei x = cx (Bildkoordinaten).
@@ -28,7 +28,7 @@ test('Position: niemand, zu weit, zu nah, Kopf/Füße abgeschnitten', () => {
   assert.equal(assessPosition(person({ ankleVis: 0 })).status, STATUS.NEAR, 'Füße fehlen');
   assert.equal(assessPosition(person({ noseVis: 0 })).status, STATUS.NEAR, 'Kopf fehlt');
   assert.equal(assessPosition(person({ top: 0.01, h: 0.6 })).status, STATUS.NEAR, 'Kopf am Rand');
-  assert.equal(assessPosition(person({ top: 0.35, h: 0.64 })).status, STATUS.NEAR, 'Füße am Rand');
+  assert.equal(assessPosition(person({ top: 0.35, h: 0.66 })).status, STATUS.NEAR, 'Füße am Rand');
 });
 
 test('Position: links/rechts aus Sicht des Kindes (Bild ungespiegelt, TV zeigt Spiegelbild)', () => {
@@ -68,18 +68,44 @@ test('Halte-Logik: Freigabe erst nach holdMs guter Position und Kalibrierung', (
 
 test('Halte-Logik: falsche Position setzt zurück, kurze Aussetzer nicht', () => {
   const t = createSetupTracker();
-  run(t, STATUS.OK, true, 0, 1000);
-  let r = run(t, STATUS.NONE, true, 1050, 1050 + SETUP.graceMs - 100); // kurzer Aussetzer
+  run(t, STATUS.OK, true, 0, 500);
+  let r = run(t, STATUS.NONE, true, 550, 550 + SETUP.graceMs - 100); // kurzer Aussetzer
   assert.equal(r.status, STATUS.OK);
-  r = t.update(STATUS.OK, true, 1100 + SETUP.graceMs - 100);
+  r = t.update(STATUS.OK, true, 600 + SETUP.graceMs - 100);
   assert.equal(r.started, false);
-  run(t, STATUS.FAR, true, 1400, 1400 + SETUP.graceMs + 100);
-  r = t.update(STATUS.FAR, true, 1450 + SETUP.graceMs + 100);
+  const weg = 1150 + SETUP.graceMs;
+  run(t, STATUS.FAR, true, weg, weg + SETUP.graceMs + 100);
+  r = t.update(STATUS.FAR, true, weg + 50 + SETUP.graceMs + 100);
   assert.equal(r.status, STATUS.FAR);
   assert.equal(r.progress, 0);
-  r = t.update(STATUS.OK, true, 3000);
+  r = t.update(STATUS.OK, true, 5000);
   assert.equal(r.started, true, 'neue gute Phase beginnt von vorn');
-  assert.equal(run(t, STATUS.OK, true, 3050, 3000 + SETUP.holdMs - 50).ready, false);
+  assert.equal(run(t, STATUS.OK, true, 5050, 5000 + SETUP.holdMs - 50).ready, false);
   t.reset();
   assert.equal(t.ready, false);
+});
+
+test('Position: Knöchel nicht erkannt, Knie schon → gut (Spiel braucht nur Schultern und Hüfte)', () => {
+  const lm = person({ ankleVis: 0.1 });
+  lm[25] = { x: 0.54, y: 0.15 + 0.75 * 0.65, visibility: 0.5 };
+  assert.equal(assessPosition(lm).status, STATUS.OK);
+});
+
+test('Umriss passt sich großen und kleinen Personen an und umschließt sie', () => {
+  for (const [h, top] of [[0.35, 0.5], [0.5, 0.3], [0.65, 0.2], [0.8, 0.1]]) {
+    const o = createOutline(3 / 4), lm = person({ h, top, cx: 0.45 }), pos = assessPosition(lm);
+    assert.equal(pos.status, STATUS.OK, `Größe ${h}`);
+    const r = o.update(pos, lm, 0);
+    assert.ok(Math.abs(r.x - 0.45) < 1e-9);
+    assert.ok(r.top < top && r.top > top - 0.12 * h, `Scheitel knapp über der Nase (${h})`);
+    assert.ok(Math.abs(r.top + r.height - (top + h)) < 0.05, `Sohle an den Füßen (${h})`);
+  }
+});
+
+test('Umriss bleibt an der Grenze stehen, wenn die Person zu weit weg oder zu weit außen ist', () => {
+  const o = createOutline(3 / 4);
+  const fern = person({ h: 0.2, top: 0.5, cx: 0.1 });
+  const r = o.update(assessPosition(fern), fern, 0);
+  assert.equal(r.x, SETUP.centerMin);
+  assert.ok(r.height > 0.2 / 0.895 + 0.05, 'größer als die Person');
 });

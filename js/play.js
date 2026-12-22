@@ -2,7 +2,8 @@
 // Einrichtung: Nach Verbindung und Kamerastart geht das Kamerabild per Medienanruf an den TV,
 // dazu die Bewertung der Position (SETUP-Nachrichten). Nach der Bestätigung (SETUP_DONE) endet der Anruf.
 import { GESTURES, SETUP, ROOM_LENGTH, roomToPeerId } from './config.js';
-import { assessPosition, createSetupTracker, HINTS } from './pose/position.js';
+import { assessPosition, createOutline, createSetupTracker, HINTS } from './pose/position.js';
+import { createPractice, practiceText } from './pose/practice.js';
 import { createPoseTracker } from './pose/tracker.js';
 import { createFeatureExtractor } from './pose/features.js';
 import { createGestureEngine } from './gestures/index.js';
@@ -10,6 +11,8 @@ import { createJumpDetector } from './gestures/jump.js';
 import { createDuckDetector } from './gestures/duck.js';
 import { createArmsDetector } from './gestures/arms.js';
 import { createSteerDetector } from './gestures/steer.js';
+import { createLaneDetector } from './gestures/lane.js';
+import { createMoveDetector } from './gestures/move.js';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -24,6 +27,9 @@ const armsOpts = {
   enterSpan: armsEnter,
   exitSpan: armsEnter * (GESTURES.ARMS_OUT.exitSpan / GESTURES.ARMS_OUT.enterSpan),
 };
+// Seitschritt (Spike #19): ?lane=0.55 = Schwelle in Torso-Längen
+const laneEnter = parseFloat(params.get('lane')) || GESTURES.LANE.enterShift;
+const laneOpts = { enterShift: laneEnter, exitShift: laneEnter * (GESTURES.LANE.exitShift / GESTURES.LANE.enterShift) };
 const steerOpts = {
   maxDeg: parseFloat(params.get('tiltmax')) || GESTURES.STEER.maxDeg,
   deadDeg: parseFloat(params.get('tiltdead')) || GESTURES.STEER.deadDeg,
@@ -41,6 +47,7 @@ const overlay = $('overlay');
 const previewWrap = document.querySelector('.preview-wrap');
 const startBtn = $('start');
 const testBtn = $('test-jump');
+const redoBtn = $('redo-setup');
 const joinForm = $('join');
 const roomInput = $('room-input');
 
@@ -54,6 +61,11 @@ let mediaCall = null;
 let setupDone = false;
 let lastSetupSend = 0;
 const setupTracker = createSetupTracker();
+let outline = createOutline();
+let practice = null; // Bewegungstest, beginnt nach guter Position
+let setupRun = Date.now(); // Kennung dieser Einrichtung
+let restarted = false; // am Handy neu angefordert: der TV öffnet die Einrichtung wieder
+let lastCallTry = 0;
 let wakeLock = null;
 
 function setStatus(text, kind = '') {
@@ -74,15 +86,15 @@ function connect(room) {
     conn.on('open', () => {
       setStatus(`Verbunden mit ${room}`, 'ok');
       testBtn.disabled = false;
-      setupDone = false;
-      delete document.body.dataset.setup;
-      setupTracker.reset();
+      beginSetup();
       if (!video.srcObject) setPoseStatus('Tippe auf „Kamera starten“ – die Einrichtung siehst du dann am Fernseher.');
       maybeCallTv();
     });
     conn.on('data', (msg) => {
-      if (msg && msg.type === 'SETUP_DONE' && !setupDone) {
+      if (msg && msg.type === 'SETUP_SKIP' && practice) practice.skip(msg.step);
+      if (msg && msg.type === 'SETUP_DONE' && !setupDone && (!msg.run || msg.run === setupRun)) {
         setupDone = true;
+        redoBtn.hidden = false;
         document.body.dataset.setup = 'done'; // stabiles Merkmal (Statuszeile wird vom nächsten Bild überschrieben)
         closeCall();
         setPoseStatus('Fertig eingerichtet – los geht’s! Wähle am Fernseher ein Spiel.');
@@ -125,27 +137,72 @@ function closeCall() {
   mediaCall = null;
 }
 
-// Position bewerten und (gedrosselt) an den TV melden. Beginnt eine gute Phase, wird die
-// Stehhöhe neu kalibriert (das Kind steht jetzt dort, wo es spielt).
+// Einrichtung in zwei Schritten: 1. Position (Umriss passt sich an, Stehhöhe wird gemessen),
+// 2. Bewegungstest (js/pose/practice.js). Der Stand geht gedrosselt an den TV; jede Nachricht enthält
+// alles, weil der Kanal unzuverlässig ist.
 function updateSetup(landmarks, f, tMs) {
   if (setupDone || !conn || !conn.open) return;
-  const pos = assessPosition(landmarks);
-  const r = setupTracker.update(pos.status, f.calibrated && !f.calibrating, tMs);
-  if (r.started) {
-    features.reset();
-    engine.reset();
-  }
-  setPoseStatus(`Schau auf den Fernseher: ${HINTS[r.status]}`);
   const now = performance.now();
-  if (r.ready || now - lastSetupSend >= SETUP.sendIntervalMs) {
-    lastSetupSend = now;
-    conn.send({ type: 'SETUP', status: r.status, progress: r.progress, ready: r.ready });
+  if (!mediaCall && now - lastCallTry > 1500) { // Anruf abgelehnt oder verloren: erneut
+    lastCallTry = now;
+    maybeCallTv();
   }
+  const msg = { type: 'SETUP', run: setupRun, restart: restarted, status: 'ok', progress: 1, ready: false };
+  if (!practice) {
+    const pos = assessPosition(landmarks);
+    const r = setupTracker.update(pos.status, f.calibrated && !f.calibrating, tMs);
+    if (r.started) { // die Person steht jetzt dort, wo sie spielt: Stehhöhe neu messen
+      features.reset();
+      engine.reset();
+    }
+    Object.assign(msg, { status: r.status, progress: r.progress });
+    lastOutline = outline.update(pos, landmarks, tMs);
+    if (r.ready) practice = createPractice({ jump: jumpDetector, duck: duckDetector, lane: laneDetector, arms: armsDetector, steer: steerDetector });
+    setPoseStatus(`Schau auf den Fernseher: ${HINTS[r.status]}`);
+  }
+  if (practice) {
+    const p = practice.update(f, frameEvents);
+    Object.assign(msg, { practice: p, ready: p.ready });
+    setPoseStatus(practiceText(p));
+  }
+  msg.outline = lastOutline;
+  if (msg.ready || now - lastSetupSend >= SETUP.sendIntervalMs) {
+    lastSetupSend = now;
+    conn.send(msg);
+  }
+}
+let lastOutline = null;
+
+// Jede Einrichtung beginnt von vorn, immer mit Bewegungstest und den Standard-Schwellen.
+function beginSetup() {
+  Object.assign(jumpDetector.cfg, GESTURES.JUMP, jumpOpts);
+  Object.assign(duckDetector.cfg, GESTURES.DUCK, duckOpts);
+  Object.assign(laneDetector.cfg, GESTURES.LANE, laneOpts);
+  Object.assign(armsDetector.cfg, GESTURES.ARMS_OUT, armsOpts);
+  features.reset();
+  engine.reset();
+  setupDone = false;
+  setupRun = Date.now();
+  practice = null;
+  delete document.body.dataset.setup;
+  setupTracker.reset();
+  outline.reset();
+}
+
+// Neue Person oder neuer Platz: Einrichtung vom Handy aus neu starten.
+function redoSetup() {
+  restarted = true;
+  redoBtn.hidden = true;
+  beginSetup();
 }
 
 // Sendet ein Gesten-Event ({ type, ... }) an den TV.
 function sendEvent(evt) {
-  if (conn && conn.open) conn.send({ ...evt, t: Date.now() });
+  const msg = { ...evt, t: Date.now() };
+  const send = () => { if (conn && conn.open) conn.send(msg); };
+  send();
+  // Der Kanal darf Pakete verlieren, ein Sprung kommt aber nur einmal: wiederholen (der TV erkennt Doppelte an t).
+  if (evt.type === 'JUMP') for (const ms of [40, 100]) setTimeout(send, ms);
   if (evt.type === 'JUMP') {
     meter.classList.remove('flash');
     void meter.offsetWidth; // Animation neu starten
@@ -191,7 +248,12 @@ const jumpDetector = createJumpDetector(jumpOpts);
 const duckDetector = createDuckDetector(duckOpts);
 const armsDetector = createArmsDetector(armsOpts);
 const steerDetector = createSteerDetector({ ...steerOpts, arms: armsDetector }); // nach armsDetector
-const engine = createGestureEngine([jumpDetector, duckDetector, armsDetector, steerDetector], sendEvent);
+const laneDetector = createLaneDetector(laneOpts);
+let frameEvents = []; // Events des aktuellen Bildes für den Bewegungstest
+const engine = createGestureEngine([jumpDetector, duckDetector, armsDetector, steerDetector, laneDetector, createMoveDetector({ lane: laneDetector, duck: duckDetector })], (evt) => {
+  frameEvents.push(evt);
+  sendEvent(evt);
+});
 let features = createFeatureExtractor({ aspect: 3 / 4 });
 const jumpCfg = jumpDetector.cfg;
 
@@ -199,6 +261,7 @@ const tracker = createPoseTracker(video, {
   onPose(landmarks, tMs) {
     fpsCount++;
     const f = features.update(landmarks, tMs);
+    frameEvents = [];
     engine.update(f);
     updateSetup(landmarks, f, tMs);
 
@@ -213,7 +276,7 @@ const tracker = createPoseTracker(video, {
     } else if (!f.hipsOk) {
       setPoseStatus('Körper nicht erkannt – weiter weg stellen oder ins Bild treten.');
     } else {
-      setPoseStatus('Bereit – spring oder duck dich!');
+      setPoseStatus('Bereit – spring, duck dich oder mach einen Schritt zur Seite!');
     }
 
     const lift = f.valid ? Math.max(0, f.hipLift) : 0;
@@ -221,11 +284,12 @@ const tracker = createPoseTracker(video, {
     if (debug) {
       const n = (v) => (v == null ? '  – ' : v.toFixed(2).padStart(5));
       debugEl.textContent =
-        `lift ${n(f.hipLift)} (min ${jumpCfg.minLift})  vel ${n(f.hipVel)} (min ${jumpCfg.minVel})\n` +
-        `schulter ${n(f.shoulderLift)} (duck ab -${duckEnter})  duck ${duckDetector.active ? 'JA' : 'nein'}\n` +
+        `lift ${n(f.hipLift)} (min ${jumpCfg.minLift.toFixed(2)})  vel ${n(f.hipVel)} (min ${jumpCfg.minVel.toFixed(2)})\n` +
+        `schulter ${n(f.shoulderLift)} (duck ab -${duckDetector.cfg.enterDepth.toFixed(2)})  duck ${duckDetector.active ? 'JA' : 'nein'}\n` +
         `neigung ${f.tiltDeg == null ? '  – ' : f.tiltDeg.toFixed(0).padStart(4)}° (${f.tiltSource || '–'})  ` +
-        `arme ${n(f.armSpan)} (ab ${armsEnter}) höhe ${n(f.armHeight)}\n` +
+        `arme ${n(f.armSpan)} (ab ${armsDetector.cfg.enterSpan.toFixed(2)}) höhe ${n(f.armHeight)}\n` +
         `arme aus ${armsDetector.active ? 'JA' : 'nein'}  steer ${steerDetector.value.toFixed(2).padStart(5)}\n` +
+        `seite ${n(f.hipShift)} (ab ±${laneDetector.cfg.enterShift.toFixed(2)})  spur ${laneDetector.lane}\n` +
         `torso ${n(f.torsoRef)}  fps ${fps}  ${tracker.delegate}\n${cameraInfo}`;
       drawSkeleton(landmarks);
     }
@@ -323,6 +387,7 @@ async function startCamera() {
     previewWrap.style.aspectRatio = `${overlay.width} / ${overlay.height}`;
     if (overlay.width > overlay.height) previewWrap.style.width = '100%';
     features = createFeatureExtractor({ aspect: overlay.width / overlay.height });
+    outline = createOutline(overlay.width / overlay.height);
     requestWakeLock();
     maybeCallTv(); // Kamerabild schon während die Erkennung lädt
     startBtn.textContent = 'Kamera läuft';
@@ -353,6 +418,7 @@ if (debug) {
   overlay.hidden = false;
 }
 startBtn.addEventListener('click', startCamera);
+redoBtn.addEventListener('click', redoSetup);
 testBtn.addEventListener('click', () => sendEvent({ type: 'JUMP' }));
 
 joinForm.addEventListener('submit', (e) => {

@@ -121,8 +121,10 @@ export const POSE = {
   modelUrl:
     'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
   minVisibility: 0.5, // Landmarken darunter gelten als nicht sichtbar
-  smoothTauS: 0.05, // Zeitkonstante der Glättung (Sekunden)
+  smoothTauS: 0.05, // Zeitkonstante der Glättung (Sekunden) in Ruhe …
+  smoothFast: 0.6, // … bei Bewegung kürzer: geteilt durch 1 + smoothFast × Geschwindigkeit (Torso-Längen/s)
   calibrateMs: 1000, // ruhiges Stehen zur Messung der Grundhöhe
+  calibrateSpread: 0.14, // „ruhig“: Hüfte und Schultern schwanken in dieser Zeit höchstens so viel (Torso-Längen)
   lostResetMs: 1500, // so lange ohne Hüfte → neu kalibrieren
   baselineTauS: 3, // Nachführung der Grundhöhe im Stand
   baselineBand: 0.15, // nur innerhalb ±Torso-Längen um die Grundhöhe nachführen
@@ -135,24 +137,48 @@ export const POSE = {
   // Ersatz für ein fehlendes Handgelenk (Hochformat: Hände oft außerhalb des Bildes): Der
   // Ellbogen sitzt etwa in der Mitte des Arms, seine Auslage wird mit diesem Faktor hochgerechnet.
   elbowReach: 1.8,
+  shiftBand: 0.35, // seitliche Standposition nur innerhalb ± so viel (Torso-Längen) nachführen
 };
 
 // Einrichtung am TV (Positionierung vor der Kamera). Koordinaten wie MediaPipe: 0…1 vom
 // ungespiegelten Kamerabild, y nach unten.
 export const SETUP = {
   minVisibility: 0.5,
-  minBody: 0.45, // Körperhöhe (Nase bis Knöchel) mindestens so viel der Bildhöhe, sonst "näher"
-  maxBody: 0.8, // höchstens so viel, sonst "weiter weg"
+  minVisibilityLegs: 0.3, // Knie und Knöchel sind oft schlechter zu erkennen (dunkle Hose, Boden)
+  minBody: 0.32, // Körperhöhe (Nase bis Knöchel) mindestens so viel der Bildhöhe, sonst "näher"
+  maxBody: 0.84, // höchstens so viel, sonst "weiter weg"
   marginTop: 0.04, // Nase mindestens so weit vom oberen Rand
-  marginBottom: 0.03, // Knöchel mindestens so weit vom unteren Rand
-  centerMin: 0.35, // Hüftmitte (x) im Bereich, sonst links/rechts
-  centerMax: 0.65,
+  marginBottom: 0.01, // Knöchel mindestens so weit vom unteren Rand
+  maxFoot: 1.12, // Füße nicht im Bild (nur Knie): geschätzte Fußhöhe höchstens hier
+  centerMin: 0.3, // Hüftmitte (x) im Bereich, sonst links/rechts
+  centerMax: 0.7,
   holdMs: 1500, // so lange muss die Position gut sein (Kalibrierung läuft dabei)
-  graceMs: 250, // kurze Aussetzer der Erkennung zählen noch als gut
+  graceMs: 700, // kurze Aussetzer der Erkennung zählen noch als gut
   sendIntervalMs: 100, // Status an den TV
-  // Umriss auf dem TV (Anteile der Bildhöhe), Mitte der Zielbereiche
-  outlineTop: 0.12,
-  outlineBottom: 0.9,
+  outlineTauS: 0.25, // Glättung des mitwachsenden Umrisses
+};
+
+// Bewegungstest der Einrichtung (js/pose/practice.js). min…: So weit darf sich eine Schwelle höchstens
+// auf eine Person mit kleinen Bewegungen einstellen (Torso-Längen).
+export const PRACTICE = {
+  resultMs: 1300, // so lange "Erkannt!" bzw. "Nicht erkannt" zeigen
+  doneMs: 1800, // Zusammenfassung am Ende
+  stillMs: 350, // so lange wieder ruhig in der Mitte, dann nächste Aufgabe
+  readyMaxMs: 4000, // spätestens dann trotzdem weiter
+  wrongMs: 900, // andere Bewegung erst melden, wenn die richtige so lange nicht folgt
+  nothingMs: 7000, // danach "Nichts erkannt"
+  giveUpMs: 20000, // danach nächste Bewegung (am Ende noch eine zweite Runde)
+  maxTries: 5,
+  lostMs: 500,
+  tryFrom: 0.5, // ab diesem Anteil der Schwelle zählt ein Ausschlag als Versuch …
+  tryBack: 0.25, // … wenn er wieder darunter fällt
+  tuneFactor: 0.7, // neue Schwelle = gezeigter Ausschlag × Faktor
+  tiltValue: 0.5, // Kippen erkannt ab diesem Steuerwert
+  minJump: 0.09,
+  minJumpVel: 0.9,
+  minDuck: 0.22,
+  minLane: 0.33,
+  minArms: 0.4,
 };
 
 // Schwellen in Torso-Längen (Schulter–Hüfte), damit sie vom Abstand unabhängig sind.
@@ -164,6 +190,10 @@ export const GESTURES = {
     shoulderFactor: 0.5, // Schultern müssen mindestens so viel mitsteigen (Anteil von minLift)
     rearmLift: 0.08, // erst darunter wieder scharf (Landung)
     maxAirMs: 1200, // Sicherung: danach wieder scharf
+    // Früh auslösen am Schwung: Beim Abheben ist die Hüfte in Stehhöhe am schnellsten, beim bloßen
+    // Aufstehen aus der Hocke bremst sie dort schon ab.
+    earlyLift: 0.02,
+    earlyVel: 2.4,
   },
   // Ducken ist ein gehaltener Zustand: Schultern sinken unter die Stehhöhe (Hocke oder Bücken).
   DUCK: {
@@ -184,6 +214,25 @@ export const GESTURES = {
     exitHoldMs: 150,
     heartbeatMs: 200,
     releaseLostMs: 500,
+  },
+  // Seitschritt (Spike #19): Hüfte seitlich gegenüber der Standposition → Spur −1 / 0 / +1.
+  LANE: {
+    enterShift: 0.55, // so weit (Torso-Längen) zur Seite = Spur gewechselt
+    exitShift: 0.3, // erst darunter wieder Mitte (Hysterese)
+    holdMs: 120, // so lange stabil (trennt Schritt von Wackeln)
+    heartbeatMs: 250, // Spur ≠ 0 wird wiederholt (Kanal ist unzuverlässig)
+    releaseLostMs: 600, // Körper weg: dann zurück zur Mitte
+  },
+  // Stufenlose Körperbewegung (js/gestures/move.js), Torso-Längen
+  MOVE: {
+    deadShift: 0.12, // Schwanken in der Mitte
+    deadDepth: 0.1,
+    leadS: 0.08, // so weit wird vorausgerechnet
+    leadMinVel: 0.5,
+    velTauS: 0.05,
+    minDelta: 0.02,
+    heartbeatMs: 200,
+    releaseLostMs: 600,
   },
   // Kippen: Neigung der Arm-/Schulterlinie → Steuerwert −1 … +1 (nur bei ARMS_OUT).
   STEER: {

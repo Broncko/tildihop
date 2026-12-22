@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tildihop – Spike #19: Bunte Wiese (60 Sekunden)</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #8fd3f7; overflow: hidden; font-family: "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #start { position: fixed; inset: 0; display: grid; place-content: end center; padding-bottom: 9vh; }
+    #start span { background: #fff; color: #7a3b00; border-radius: 99px; padding: 2.2vh 5vh; font-size: 4.6vh; box-shadow: 0 1vh 0 #0002; }
+    #start[hidden] { display: none; }
+    #debug { position: fixed; left: 10px; top: 10px; color: #fff; background: #000a; padding: 8px 12px; border-radius: 8px; font: 14px ui-monospace, monospace; white-space: pre; }
+    #debug:empty { display: none; }
+  </style>
+</head>
+<body>
+  <div id="start"><span id="label">Lade …</span></div>
+  <div id="debug"></div>
+  <!-- Spike #19: selbstlaufende Level (60 s) im Zielstil. Parameter:
+       ?auto=1 startet ohne Eingabe (ohne Ton), ?t=12.5 friert einen Moment ein, ?debug=1 zeigt FPS,
+       ?res=1280 interne Breite (Standard: Fenstergröße, höchstens 1920), ?ao=0, ?bloom=0 -->
+  <script type="module" src="wiese.js"></script>
+</body>
+</html>

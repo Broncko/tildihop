@@ -11,12 +11,13 @@
 // - tilt: Grad, um den der Oberkörper um die Hüftmitte kippt; > 0 = zur RECHTEN Seite des Kindes.
 // - wristVis/elbowVis: Sichtbarkeit (Hochformat: Hände außerhalb des Bildes).
 // - aspect: Breite/Höhe des Bildes; Geometrie ist in Bildhöhen-Einheiten, x wird umgerechnet.
+// - shift: seitlicher Schritt (Torso-Längen), > 0 = zur rechten Seite des Kindes.
 export const ARM = { elbow: 0.12, wrist: 0.22 }; // Abstand zur Schulter in Bildhöhe (0,6 bzw. 1,1 Torso)
 
 export function pose({
   hipUp = 0, shoulderUp = hipUp, wristUp = 0, vis = 1, shVis = vis,
   armUp = null, armUpL = armUp, armUpR = armUp, tilt = 0,
-  wristVis = 1, elbowVis = 1, aspect = 1,
+  wristVis = 1, elbowVis = 1, aspect = 1, shift = 0,
 } = {}) {
   const hipY = 0.6 - hipUp * 0.2;
   const shY = 0.4 - shoulderUp * 0.2;
@@ -41,7 +42,8 @@ export function pose({
   // tilt > 0: Oberkörper kippt im Bild nach links (rechte Körperseite sinkt).
   const c = Math.cos((tilt * Math.PI) / 180);
   const s = Math.sin((tilt * Math.PI) / 180);
-  const X = (dx) => 0.5 + dx / aspect;
+  // shift: seitlicher Schritt in Torso-Längen, > 0 = rechte Seite des Kindes (im Bild nach links)
+  const X = (dx) => 0.5 + (dx - shift * 0.2) / aspect;
   const set = (i, x, y, v) => (lm[i] = { x, y, visibility: v });
   for (const [i, [dx, dy]] of Object.entries(pts)) {
     const rx = dx * c + dy * s;

@@ -16,7 +16,7 @@ export function createGameMenu({ root, list, games, onSelect }) {
     const desc = document.createElement('span');
     desc.textContent = game.description || '';
     const moves = document.createElement('em');
-    moves.textContent = game.gestures.map((g) => GESTURE_TYPES[g].label).join(' · ');
+    moves.textContent = game.gestures.map((g) => GESTURE_TYPES[g].label).filter(Boolean).join(' · ');
     btn.append(title, desc, moves);
     btn.addEventListener('click', () => onSelect(game.id));
     li.append(btn);

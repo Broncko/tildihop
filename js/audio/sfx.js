@@ -74,6 +74,12 @@ export function createSfx(music, { volume = VOLUME } = {}) {
       [84, 88, 91, 96].forEach((n, i) => tone('triangle', midi(n), t + i * 0.06, 0.22, 0.45));
       tone('sine', midi(108), t + 0.18, 0.2, 0.12);
     },
+    // dumpfer Knall (Kanone, Feuerwerk), ca. 0,4 s
+    knall() {
+      const t = begin();
+      burst(t, 0.4, 0.55);
+      tone('sine', 150, t, 0.3, 0.6, 38);
+    },
     // absteigende Töne zum Spielende, ca. 1 s
     gameOver() {
       const t = begin();

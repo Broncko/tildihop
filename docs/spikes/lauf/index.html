@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tildihop – Spike #19: Lauf-Spiel mit gebackenem Licht</title>
+  <link rel="icon" href="data:,">
+  <!-- three.js und GLTFLoader (feste Version), der Loader importiert „three“ -->
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
+    canvas { display: block; margin: 0 auto; }
+    #hud { position: fixed; left: 12px; top: 10px; color: #fff; font: 15px ui-monospace, monospace; background: #0009; padding: 8px 12px; border-radius: 8px; white-space: pre; }
+    #hint { position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%); color: #123; background: #fffe; border-radius: 16px; padding: 10px 22px; font-size: 4vh; font-weight: 800; }
+    #flash { position: fixed; inset: 0; background: #ff2a2a; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+    #lives { position: fixed; right: 3vw; top: 2vh; font-size: 6vh; color: #e53935; text-shadow: 0 2px 0 #fff8; }
+  </style>
+</head>
+<body>
+  <div id="flash"></div>
+  <div id="hud">Lade …</div>
+  <div id="lives"></div>
+  <div id="hint">▲ springen · ▼ ducken · ◀ ▶ Spur wechseln</div>
+  <!-- Spike #19 (Wegwerf-Prototyp): Ego-Lauf auf einem Pfad mit drei Spuren, Licht vorab in Blender
+       gebacken (tools/blender/lauf_export.py). ?light=live: Vergleich mit Echtzeit-Licht, ?aa=0: ohne
+       Kantenglättung. Läuft endlos im Kreis, damit man am TV messen kann. -->
+  <script type="module" src="lauf.js"></script>
+</body>
+</html>
