@@ -80,6 +80,8 @@ button.secondary { background: #dde6ee; }
 .game-card strong { font-size: 30px; }
 .game-card span { color: #345; font-weight: 400; }
 .game-card em { color: #567; font-size: 18px; font-weight: 400; }
+.game-card.gesperrt { background: #dfe5ea; }
+.game-card.gesperrt strong, .game-card.gesperrt span, .game-card.gesperrt em { color: #6b7780; }
 .game-card:focus { outline: none; border-color: #ffb300; background: #fff6dc; }
 
 /* ---------- Einrichtung am TV (Kamerabild + Umriss) ---------- */
@@ -183,6 +185,7 @@ button.secondary { background: #dde6ee; }
 .rh-pop.show { animation: rh-pop 0.9s ease-out; }
 @keyframes rh-pop { 0% { opacity: 0; transform: scale(0.4); } 18% { opacity: 1; transform: scale(1.15); } 30%, 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translateY(-5vh); } }
 .rh-result { pointer-events: auto; font-weight: 400; background: transparent; }
+.rh-weiter { font-size: 4.5vh; font-weight: 800; color: #1c8a3c; margin: 1vh 0; }
 .rh-stars { font-size: 14vh; line-height: 1; margin: 0; color: #ffc928; }
 
 /* ---------- Smartphone ---------- */

@@ -4,13 +4,14 @@ import { actionOf } from '../../../js/input/keys.js';
 import { createMusicPlayer } from '../../../js/audio/music.js';
 import { createSfx } from '../../../js/audio/sfx.js';
 import * as K from './strecke.js';
+import { LEVELS } from './level.js';
 import { erstelleSzene } from './szene.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const canvas = document.createElement('canvas');
 document.body.prepend(canvas);
-const szene = await erstelleSzene(canvas, { breite: parseInt(params.get('res'), 10) || 1920, ao: params.get('ao') !== '0', bloom: params.get('bloom') !== '0' });
+const szene = await erstelleSzene(canvas, { breite: parseInt(params.get('res'), 10) || 1920, ao: params.get('ao') !== '0', bloom: params.get('bloom') !== '0', level: LEVELS[(parseInt(params.get('level'), 10) || 1) - 1] });
 const { zeige, bild, scene, renderer, klaenge } = szene;
 
 // ---------------------------------------------------------------- Ablauf

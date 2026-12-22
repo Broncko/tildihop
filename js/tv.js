@@ -68,6 +68,7 @@ function hideLoading() {
 
 function startGame(id) {
   const def = getGame(id);
+  if (def.gesperrt?.()) return;
   steerKeys.left = steerKeys.right = false;
   // Laufendes oder ladendes Spiel beenden, bevor das neue startet.
   loader.cancel();
@@ -81,7 +82,7 @@ function startGame(id) {
   menuErrorEl.hidden = true;
   const target = mountCanvas();
   showLoading(def.name);
-  loader.load(() => def.create(target, { music, sfx }), {
+  loader.load(() => def.create(target, { music, sfx, starte: startGame }), {
     onReady(instance) {
       hideLoading();
       current = { def, instance };

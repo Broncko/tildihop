@@ -6,7 +6,7 @@ import { CHARACTERS } from '../characters/index.js';
 import { TRACKS } from '../audio/tracks.js';
 import { jumpnrun } from './jumpnrun.js';
 import { flight } from './flight.js';
-import { run } from './run.js';
+import { run, run2 } from './run.js';
 
 export const DEFAULT_GAME = 'jumpnrun';
 
@@ -28,7 +28,7 @@ export function validateGame(g) {
   return g;
 }
 
-export const GAMES = new Map([jumpnrun, flight, run].map((g) => [g.id, validateGame(g)]));
+export const GAMES = new Map([jumpnrun, flight, run, run2].map((g) => [g.id, validateGame(g)]));
 
 export function listGames() {
   return [...GAMES.values()];

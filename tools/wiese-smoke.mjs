@@ -1,19 +1,21 @@
 // Browser-Test von „Bunte Wiese“ über tv.html (Chrome headless mit echter GPU, zwei Tabs):
-//   node tools/wiese-smoke.mjs [--shots DIR]
+//   node tools/wiese-smoke.mjs [--shots DIR] [--level 2]
 // Koppelt eine Handy-Seite (Fake-Kamera), startet das Spiel, prüft einen Sprung über die echte
 // Verbindung, spielt danach per Tastatur bis ins Ziel (absichtlich ein Treffer), Ergebnis, Neustart per
 // Sprung vom Handy, Rückkehr zur Auswahl. Dauert etwa 80 s. Braucht Netz (PeerJS, three.js, MediaPipe).
 import { join } from 'node:path';
 import { openBrowser, sleep } from './browser.mjs';
-import { HINDERNISSE } from '../docs/spikes/wiese/level.js';
+import { LEVELS } from '../docs/spikes/wiese/level.js';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
+const NR = args.includes('--level') ? Number(args[args.indexOf('--level') + 1]) : 1, HINDERNISSE = LEVELS[NR - 1].HINDERNISSE;
 const b = await openBrowser({ gpu: true, fakeCamera: true, width: 1920, height: 1080 });
 let failed = false;
 const check = (ok, text) => { console.log(`${ok ? '✔' : '✘'} ${text}`); if (!ok) failed = true; };
 const MENU = "!document.getElementById('menu').classList.contains('hidden')";
-const START = "document.querySelector('.game-card[data-id=run]').click()";
+const START = `document.querySelector('.game-card[data-id=${NR === 1 ? 'run' : 'run2'}]').click()`;
+const GESPERRT = "document.querySelector('.game-card[data-id=run2]').classList.contains('gesperrt')";
 const BEREIT = "!!document.querySelector('.run-hud') && document.getElementById('loading').classList.contains('hidden')";
 const zeit = async () => Number((await b.evaluate("document.querySelector('.run-hud .fh-debug').textContent")).match(/([\d.]+) s/)?.[1] ?? 0);
 const text = (r) => b.evaluate(`document.querySelector('.run-hud [data-r=${r}]').textContent`);
@@ -31,6 +33,17 @@ try {
   await b.key('Enter', 'down'); await sleep(1000); await b.key('Enter', 'up');
   await b.waitFor(MENU, 5000, 'Spielauswahl');
   check(true, `Handy gekoppelt (Raum ${raum}), Spielauswahl offen`);
+  await b.evaluate("document.querySelector('.game-card[data-id=run2]').click()");
+  await sleep(300);
+  check(await b.evaluate(`${GESPERRT} && ${MENU} && !document.querySelector('canvas#game')`), 'Level 2 ist vor Level 1 gesperrt');
+  if (SHOTS) await b.screenshot(join(SHOTS, 'gesperrt.png'));
+  if (NR === 2) { // Fortschritt vorgeben, Auswahl neu anzeigen
+    await b.evaluate("localStorage.setItem('tildihop.run.level', '1')");
+    await b.evaluate("document.querySelector('.game-card[data-id=jumpnrun]').click()");
+    await sleep(500);
+    await b.key('Escape');
+    await b.waitFor(`${MENU} && !(${GESPERRT})`, 5000, 'Level 2 offen');
+  }
   await b.evaluate(START);
   await b.waitFor(BEREIT, 60000, 'Spiel geladen');
   await b.evaluate('window._z=[];(function f(n){_z.push(n);requestAnimationFrame(f)})(performance.now());1');
@@ -54,7 +67,7 @@ try {
     await bis(h.t - 0.7);
     await b.key(TASTE[h.was], 'down');
     await bis(h.t + (h.bis ?? h.halt ?? 0.25));
-    if (SHOTS && (i === 2 || i === 12)) await b.screenshot(join(SHOTS, `${h.was}.png`));
+    if (SHOTS && (i === 2 || i === 12 || (NR === 2 && i > 9))) await b.screenshot(join(SHOTS, `${h.was}.png`));
     await b.key(TASTE[h.was], 'up');
   }
   await b.waitFor("!document.querySelector('.rh-result').classList.contains('hidden')", 15000, 'Ergebnis');
@@ -65,10 +78,12 @@ try {
   console.log('  Bildrate:', await b.evaluate("(()=>{const d=_z.slice(1).map((x,i)=>x-_z[i]).sort((a,b)=>a-b);return `${(1000*d.length/(_z.at(-1)-_z[0])).toFixed(1)} FPS, p99 ${d[Math.floor(d.length*.99)].toFixed(0)} ms, max ${d.at(-1).toFixed(0)} ms`})()"));
   await sleep(3000);
   await phone.evaluate("document.getElementById('test-jump').click()");
-  await b.waitFor("document.querySelector('.rh-result').classList.contains('hidden') && document.querySelector('.run-hud [data-r=score]').textContent === '0'", 3000, 'Neustart per Sprung');
-  check(true, 'Sprung am Handy startet eine neue Runde');
+  if (NR === 1) await b.waitFor("document.querySelector('.run-hud .rh-result')?.classList.contains('hidden') && document.getElementById('loading').classList.contains('hidden')", 30000, 'Level 2 nach dem Ziel');
+  else await b.waitFor("document.querySelector('.rh-result').classList.contains('hidden') && document.querySelector('.run-hud [data-r=score]').textContent === '0'", 3000, 'Neustart per Sprung');
+  check(true, NR === 1 ? 'Sprung am Handy startet Level 2' : 'Sprung am Handy startet eine neue Runde');
   await b.key('Escape');
   await b.waitFor(MENU, 5000, 'Esc');
+  check(await b.evaluate(`!(${GESPERRT})`), 'Level 2 ist jetzt in der Auswahl offen');
   check(await b.evaluate("!document.querySelector('canvas#game') && !document.querySelector('.run-hud')"), 'Zurück zur Auswahl, alles aufgeräumt');
   await b.evaluate(START);
   await b.waitFor(BEREIT, 60000, 'zweiter Start');

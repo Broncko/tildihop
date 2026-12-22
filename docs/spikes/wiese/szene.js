@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as K from './strecke.js';
+import { LEVELS } from './level.js';
 import { baueWelt } from './welt.js';
 import { baueAkteure } from './akteure.js';
 import { erzeugeBild } from './bild.js';
 
 const FIGUREN = ['biene', 'krabbe', 'monster', 'kuh', 'alpaka', 'fuchs', 'koi', 'kugelfisch', 'trex'];
 
-export async function erstelleSzene(canvas, { breite = 1920, ao = true, bloom = true } = {}) {
+export async function erstelleSzene(canvas, { breite = 1920, ao = true, bloom = true, level = LEVELS[0] } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = true;
@@ -35,8 +36,8 @@ export async function erstelleSzene(canvas, { breite = 1920, ao = true, bloom = 
   const loader = new GLTFLoader(), basis = new URL('assets/', import.meta.url);
   const [natur, req, ...figs] = await Promise.all(['natur', 'requisiten', ...FIGUREN].map((n) => loader.loadAsync(new URL(`${n}.glb`, basis).href)));
   const figuren = Object.fromEntries(FIGUREN.map((n, i) => [n, figs[i]]));
-  const welt = baueWelt({ scene, renderer, natur: natur.scene, req: req.scene });
-  const akteure = baueAkteure({ scene, natur: natur.scene, req: req.scene, figuren });
+  const welt = baueWelt({ scene, renderer, natur: natur.scene, req: req.scene, level });
+  const akteure = baueAkteure({ scene, natur: natur.scene, req: req.scene, figuren, level });
 
   const ziel = new THREE.Vector3();
   // spieler: Zustand aus js/run/state.js; ohne ihn läuft die Kamera von selbst (Vorschau)
