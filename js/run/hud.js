@@ -5,6 +5,7 @@ export function createRunHud(anchor) {
   root.innerHTML = `
     <div class="rh-score"><span>★</span> <b data-r="score">0</b></div>
     <div class="rh-pop" data-r="pop"></div>
+    <div class="rh-nochmal" data-r="nochmal" role="status" hidden></div>
     <div class="fh-debug" data-r="debug" hidden></div>
     <div class="overlay rh-result hidden" data-r="result">
       <div class="pair-box">
@@ -25,6 +26,13 @@ export function createRunHud(anchor) {
       void el.pop.offsetWidth; // Animation neu starten
       el.pop.classList.add('show');
     },
+    /** Hinweis in der Pause nach einem Treffer (Level, in denen alles geschafft werden muss) */
+    showNochmal({ geschafft, gesamt }) {
+      el.nochmal.innerHTML = '<strong>Gleich nochmal von vorn!</strong><span></span>';
+      el.nochmal.lastChild.textContent = `${geschafft} von ${gesamt} Hindernissen geschafft`;
+      el.nochmal.hidden = false;
+    },
+    hideNochmal() { el.nochmal.hidden = true; },
     showResult({ geschafft, gesamt, sterne, weiter = null }) {
       el.weiter.hidden = !weiter;
       el.weiter.textContent = weiter ? `Level ${weiter} ist offen!` : '';

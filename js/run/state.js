@@ -1,6 +1,7 @@
 // Spielregeln des Lauf-Spiels (rein, ohne DOM und Grafik, in Node testbar).
 // Die Strecke läuft von selbst; das Kind springt, duckt sich und macht Seitschritte. Jedes Hindernis
-// wird genau einmal bewertet: geschafft oder getroffen. Treffer beenden das Spiel nicht.
+// wird genau einmal bewertet: geschafft oder getroffen. Treffer beenden das Spiel nicht,
+// außer mit der Regel alleNoetig: dann folgt eine kurze Pause, und das Level beginnt von vorn.
 // t = Zeit im Level (s). Bewegungen vom Handy kommen etwa 0,1–0,3 s verspätet, deshalb zählen
 // auch frühe und knapp späte Bewegungen (Zeiten in RUN).
 export const RUN = {
@@ -23,6 +24,9 @@ export const RUN = {
   moveTimeout: 0.6, // stufenlose Bewegung (MOVE) gilt so lange
   folgen: 22, // 1/s, so schnell folgt die Kamera dem Körper
   bremse: 0.6, // s, so lange ist der Lauf nach einem Treffer verlangsamt
+  alleNoetig: false, // true: jedes Hindernis muss geschafft werden, sonst Neustart
+  pause: 2.6, // s Pause vor diesem Neustart (danach kommt der Countdown)
+  auslauf: 1.2, // s, so lange rollt der Lauf in der Pause aus
 };
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -79,16 +83,23 @@ export function createRun({ hindernisse, dauer }, cfg = {}) {
       } else if (n < vorher) events.push({ type: 'zahl', n });
       return;
     }
+    if (s.spaet) { s.spaet = false; events.push({ type: 'spaet' }); }
+    if (s.phase === 'pause' && s.uhr - s.stoss >= C.pause) {
+      restart();
+      events.push({ type: 'neustart' });
+      return;
+    }
     const gebremst = clamp(1 - (s.uhr - s.stoss) / C.bremse, 0, 1);
     const dl = dt * (1 - 0.55 * gebremst);
     const vorn = H[s.naechstes], bisHin = vorn?.was === 'springen' ? vorn.t - s.t : Infinity;
     const lupe = s.sprung ? 0 : clamp((C.zeitlupeAb - bisHin) / 0.2, 0, 1);
-    s.t += dl * (1 - (1 - C.zeitlupe) * lupe);
-    if (bisHin < C.rufVor && s.gerufen !== s.naechstes) {
+    const weiter = s.phase === 'pause' ? dt * clamp(1 - (s.uhr - s.stoss) / C.auslauf, 0, 1) : dl * (1 - (1 - C.zeitlupe) * lupe);
+    s.t += weiter;
+    if (s.phase === 'pause' && s.sprung) s.sprung.von -= dt - weiter; // trotzdem landen
+    if (s.phase === 'lauf' && bisHin < C.rufVor && s.gerufen !== s.naechstes) {
       s.gerufen = s.naechstes;
       if (!s.sprung) events.push({ type: 'spring' });
     }
-    if (s.spaet) { s.spaet = false; events.push({ type: 'spaet' }); }
     const move = s.uhr < s.moveBis;
     if (s.duck || (move && s.my > 0.95)) s.duckZuletzt = s.t;
 
@@ -99,7 +110,7 @@ export function createRun({ hindernisse, dauer }, cfg = {}) {
     }
     if (!s.sprung && s.uhr - s.sprungWunsch < C.sprungPuffer && s.phase === 'lauf') { s.sprungWunsch = -9; springe(); }
 
-    while (s.naechstes < H.length && s.t >= H[s.naechstes].pruef) {
+    while (s.phase === 'lauf' && s.naechstes < H.length && s.t >= H[s.naechstes].pruef) {
       const i = s.naechstes++, h = H[i], ok = bewerte(h);
       s.ergebnis[i] = ok;
       if (ok) s.geschafft++;
@@ -112,6 +123,10 @@ export function createRun({ hindernisse, dauer }, cfg = {}) {
         s.verpasst = s.uhr;
       }
       events.push(e);
+      if (!ok && C.alleNoetig) {
+        s.phase = 'pause';
+        events.push({ type: 'pause', geschafft: s.geschafft, gesamt: H.length });
+      }
     }
     if (s.zwang && s.t > s.zwang.bis) s.zwang = null;
 
@@ -136,8 +151,9 @@ export function createRun({ hindernisse, dauer }, cfg = {}) {
     /** Bewegungen in der Form der Gesten-Events; local = Taste (gehalten, ohne Zeitlimit). */
     bewegung(evt, local = false) {
       if (evt.type === 'JUMP') {
-        if (s.phase !== 'lauf') return;
+        if (s.phase !== 'lauf' && s.phase !== 'pause') return;
         if (s.uhr - s.verpasst < 0.8) { s.spaet = true; s.verpasst = -9; }
+        if (s.phase === 'pause') return;
         if (s.sprung) s.sprungWunsch = s.uhr;
         else springe();
       } else if (evt.type === 'DUCK') {

@@ -44,11 +44,15 @@ const lauf = ({ nr, naechstes = null, ...meta }) => ({
     let paused = false, destroyed = false, rafId = null, letzte = null, fertigSeit = 0, bilder = 0, seit = 0, fps = 0, messN = 0, messMs = 0, stufe = 0;
     const ton = (name) => sfx?.[name]?.();
 
-    function neu() {
-      spiel.restart();
+    function anfang() {
       hud.hideResult();
+      hud.hideNochmal();
       hud.setScore(0);
       hud.pop('3', 'zahl');
+    }
+    function neu() {
+      spiel.restart();
+      anfang();
       if (music) music.play(MUSIK);
     }
 
@@ -65,6 +69,8 @@ const lauf = ({ nr, naechstes = null, ...meta }) => ({
           ton('crash');
         } else if (e.type === 'spring') hud.pop('Spring!', 'zahl');
         else if (e.type === 'spaet') hud.pop('Zu spät!', 'hoppla');
+        else if (e.type === 'pause') hud.showNochmal(e);
+        else if (e.type === 'neustart') anfang(); // Musik läuft weiter
         else if (e.type === 'ziel') {
           fertigSeit = spiel.uhr;
           merkeLevel(nr);
@@ -148,5 +154,5 @@ export const run = lauf({
 export const run2 = lauf({
   id: 'run2', nr: 2,
   name: 'Bunte Wiese 2: Der Krabbenkönig',
-  description: 'Level 2: Stachelpendel, Bienenschwärme und am Ende der Krabbenkönig!',
+  description: 'Level 2: Stachelpendel, Bienenschwärme und am Ende der Krabbenkönig! Schaffe alle Hindernisse, sonst geht es von vorn los.',
 });

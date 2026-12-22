@@ -55,9 +55,18 @@ try {
   check((await text('score')) === '1', 'Sprung vom Handy über die echte Verbindung: erstes Hindernis geschafft');
 
   const TASTE = { springen: 'ArrowUp', ducken: 'ArrowDown', links: 'ArrowLeft', rechts: 'ArrowRight' };
+  if (NR === 2) { // Level 2: ein Fehler → Pause → von vorn, danach fehlerfrei
+    await bis(HINDERNISSE[1].t + 0.05);
+    await b.waitFor("!document.querySelector('.rh-nochmal').hidden", 3000, 'Hinweis nach dem Treffer');
+    check((await text('nochmal')).includes(`1 von ${HINDERNISSE.length}`), `Treffer: Pause mit Hinweis „${await text('nochmal')}“`);
+    await sleep(500);
+    if (SHOTS) await b.screenshot(join(SHOTS, 'nochmal.png'));
+    await b.waitFor("document.querySelector('.rh-nochmal').hidden && document.querySelector('.run-hud [data-r=score]').textContent === '0'", 5000, 'Neustart nach der Pause');
+    check((await zeit()) < 2, 'Level beginnt nach der Pause von vorn');
+  }
   for (const [i, h] of HINDERNISSE.entries()) {
-    if (i === 0) continue;
-    if (i === 1) { // absichtlich stehen bleiben
+    if (i === 0 && NR === 1) continue; // schon vom Handy gesprungen
+    if (i === 1 && NR === 1) { // absichtlich stehen bleiben
       await bis(h.t + 0.15);
       check((await text('pop')) === 'Hoppla!', 'Nicht ausgewichen: „Hoppla!“');
       if (SHOTS) await b.screenshot(join(SHOTS, 'treffer.png'));
@@ -71,8 +80,8 @@ try {
     await b.key(TASTE[h.was], 'up');
   }
   await b.waitFor("!document.querySelector('.rh-result').classList.contains('hidden')", 15000, 'Ergebnis');
-  const n = HINDERNISSE.length;
-  check((await text('final')) === `${n - 1} von ${n}`, `Ergebnis: ${await text('final')}, ${await text('stars')}, „${await text('title')}“`);
+  const n = HINDERNISSE.length, soll = NR === 1 ? n - 1 : n;
+  check((await text('final')) === `${soll} von ${n}`, `Ergebnis: ${await text('final')}, ${await text('stars')}, „${await text('title')}“`);
   check(await b.evaluate("(()=>{const r=document.querySelector('canvas#game').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2&&r.left<2&&r.top<2})()"), `Bild füllt den Schirm (innere Breite ${await b.evaluate("document.querySelector('canvas#game').width")})`);
   if (SHOTS) { await sleep(600); await b.screenshot(join(SHOTS, 'ergebnis.png')); }
   console.log('  Bildrate:', await b.evaluate("(()=>{const d=_z.slice(1).map((x,i)=>x-_z[i]).sort((a,b)=>a-b);return `${(1000*d.length/(_z.at(-1)-_z[0])).toFixed(1)} FPS, p99 ${d[Math.floor(d.length*.99)].toFixed(0)} ms, max ${d.at(-1).toFixed(0)} ms`})()"));

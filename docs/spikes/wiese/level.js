@@ -50,7 +50,7 @@ export const LEVELS = [
   // Level 2 „Der Krabbenkönig“: neu sind Stachelpendel, Bienenschwarm und der Endgegner (krabbenkoenig.js)
   level({
     ABSTAND: 2.6,
-    REGELN: { zeitlupeAb: 0.6, zeitlupe: 0.5 },
+    REGELN: { zeitlupeAb: 0.6, zeitlupe: 0.5, alleNoetig: true }, // ein Treffer: Pause, dann von vorn
     HINDERNISSE: [
       { t: 4.5, was: 'springen', art: 'stamm' },
       { t: 7.4, was: 'rechts', art: 'wand', farbe: '#00b8c4' },
