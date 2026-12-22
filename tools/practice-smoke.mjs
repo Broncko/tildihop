@@ -5,7 +5,7 @@
 // einer kleineren Person, während ein Spiel läuft. Braucht Netz (PeerJS-Signaling).
 import { join } from 'node:path';
 import { openBrowser, sleep } from './browser.mjs';
-import { POSE } from '../js/config.js';
+import { fakePose } from './fake-pose.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
@@ -15,40 +15,6 @@ let failed = false;
 const check = (ok, text) => { console.log(`${ok ? '✔' : '✘'} ${text}`); if (!ok) failed = true; };
 const shot = (n) => (SHOTS ? b.screenshot(join(SHOTS, `${n}.png`)) : null);
 
-// Ersatz für MediaPipe: Person mit Körperhöhe h (Anteil der Bildhöhe), Fußpunkt fuss, Mitte x.
-// window.tu(bewegung) startet eine Bewegung.
-const ERSATZ = `
-window.person = { h: 0.6, fuss: 0.92, x: 0.42 };
-let mv = null;
-window.tu = (name) => { mv = { name, t: performance.now() }; };
-const glatt = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
-function punkte(video) {
-  const { h, fuss, x } = window.person, a = video.videoWidth / video.videoHeight, T = 0.34 * h, z = () => (Math.random() - 0.5) * 0.004;
-  let up = 0, side = 0, arm = false, tilt = 0;
-  if (mv) {
-    const u = (performance.now() - mv.t) / 1000, halten = glatt(u / 0.35) * (1 - glatt((u - 1.1) / 0.35));
-    if (mv.name === 'jump') up = u < 0.5 ? 0.7 * 4 * (u / 0.5) * (1 - u / 0.5) : 0;
-    if (mv.name === 'duck') up = -0.55 * halten;
-    if (mv.name === 'left') side = -0.9 * halten;
-    if (mv.name === 'right') side = 0.9 * halten;
-    if (mv.name === 'arms' || mv.name === 'tilt') arm = u < 6;
-    if (mv.name === 'tilt') tilt = 0.45 * glatt(u / 0.4) * (1 - glatt((u - 5) / 0.4));
-  }
-  const kopf = fuss - h, lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0 }));
-  const hy = kopf + 0.52 * h - up * T, setze = (i, dx, y, oben = false) => {
-    let px = dx * h, py = y;
-    if (oben) { const ry = y - hy, c = Math.cos(tilt), s = Math.sin(tilt), qx = px * c + ry * s; py = hy - px * s + ry * c; px = qx; }
-    lm[i] = { x: x + (px - side * T) / a + z(), y: py + z(), visibility: 0.95 };
-  };
-  setze(0, 0, hy - 0.52 * h, true);
-  for (const [l, r, dx, dy] of [[11, 12, 0.1, -0.34], [13, 14, arm ? 0.26 : 0.13, arm ? -0.34 : -0.15], [15, 16, arm ? 0.42 : 0.15, arm ? -0.34 : 0.02]]) { setze(l, dx, hy + dy * h, true); setze(r, -dx, hy + dy * h, true); }
-  setze(23, 0.05, hy); setze(24, -0.05, hy);
-  for (const [l, r, y] of [[25, 26, 0.76], [27, 28, 1]]) { setze(l, 0.05, kopf + y * h - Math.max(0, up) * T); setze(r, -0.05, kopf + y * h - Math.max(0, up) * T); }
-  return lm;
-}
-export const FilesetResolver = { forVisionTasks: async () => ({}) };
-export const PoseLandmarker = { createFromOptions: async () => ({ detectForVideo: (v) => ({ landmarks: [punkte(v)] }) }) };
-`;
 const hint = () => b.evaluate("document.getElementById('setup-hint').textContent");
 const schritte = () => b.evaluate("[...document.querySelectorAll('#setup-steps li')].map((l) => l.className || '-').join(' ')");
 const OFFEN = "!document.getElementById('setup').classList.contains('hidden')";
@@ -78,11 +44,7 @@ try {
   await b.goto('tv.html');
   await b.waitFor("/^[A-Z2-9]{4}$/.test(document.getElementById('room-code').textContent)", 20000, 'Raum-Code');
   phone = await b.newPage();
-  await phone.cdp('Fetch.enable', { patterns: [{ urlPattern: POSE.visionBundle }] });
-  phone.ws.addEventListener('message', (m) => {
-    const msg = JSON.parse(m.data);
-    if (msg.method === 'Fetch.requestPaused') phone.cdp('Fetch.fulfillRequest', { requestId: msg.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/javascript' }, { name: 'access-control-allow-origin', value: '*' }], body: Buffer.from(ERSATZ).toString('base64') });
-  });
+  await fakePose(phone);
   await phone.goto(`play.html?room=${await b.evaluate("document.getElementById('room-code').textContent")}`);
   await b.waitFor(OFFEN, 30000, 'Einrichtung offen');
   await phone.evaluate("document.getElementById('start').click()");

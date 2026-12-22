@@ -1,5 +1,6 @@
 // TV: Raum erzeugen, QR anzeigen, PeerJS-Host, Einrichtung, Spielauswahl, Tastatur-Fallback.
-// Zustände: Kopplung (QR) → Einrichtung (Kamerabild vom Handy, Umriss) → Spielauswahl → Spiel. Bewegungen vom Handy und von der Tastatur
+// Zustände: Kopplung (eigene Kamera oder QR fürs Handy) → Einrichtung (Kamerabild, Umriss) → Spielauswahl → Spiel.
+// Bewegungen vom Handy, von der eigenen Kamera (js/local-camera.js) und von der Tastatur
 // laufen über dieselbe Schnittstelle (dispatch) ins laufende Spiel.
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
 import { ROOM_ALPHABET, ROOM_LENGTH, roomToPeerId } from './config.js';
@@ -9,6 +10,8 @@ import { createGameLoader } from './games/loader.js';
 import { createGameMenu } from './menu.js';
 import { actionOf, createLongPress } from './input/keys.js';
 import { createSetupView } from './setup-view.js';
+import { createLocalCamera } from './local-camera.js';
+import { hasCamera, cameraErrorText } from './pose/camera.js';
 import { createMusicPlayer } from './audio/music.js';
 import { createSfx } from './audio/sfx.js';
 
@@ -22,7 +25,17 @@ const loadingEl = document.getElementById('loading');
 const loadingGameEl = document.getElementById('loading-game');
 const menuErrorEl = document.getElementById('menu-error');
 
+const ownCameraEl = document.getElementById('own-camera');
+const useCameraBtn = document.getElementById('use-camera');
+const noCameraBtn = document.getElementById('no-camera');
+const phoneTitleEl = document.getElementById('phone-title');
+const pairHintEl = document.getElementById('pair-hint');
+const cameraErrorEl = document.getElementById('camera-error');
+const changeCameraBtn = document.getElementById('change-camera');
+const params = new URLSearchParams(location.search);
+
 let activeConn = null;
+let local = null; // eigene Kamera (js/local-camera.js), wenn sie statt des Handys steuert
 let setupRun; // Kennung der laufenden Einrichtung (vom Handy)
 let doneRun; // zuletzt abgeschlossene
 let mediaCall = null; // Kamerabild vom Handy während der Einrichtung
@@ -39,6 +52,7 @@ const menu = createGameMenu({
   list: document.getElementById('game-list'),
   games: listGames(),
   onSelect: startGame,
+  extra: [changeCameraBtn],
 });
 
 // ---------- Spielablauf ----------
@@ -129,9 +143,9 @@ function showMenuOrResume() {
 // und schickt { type: 'SETUP', run, status, progress, outline, practice, ready }. Der TV bestätigt mit SETUP_DONE (Kanal ist unzuverlässig: das Handy
 // wiederholt ready, bis die Bestätigung ankommt; der TV bestätigt jede späte SETUP-Nachricht).
 
-function startSetup() {
+function startSetup(opts) {
   menu.hide();
-  setupView.show();
+  setupView.show(opts);
 }
 
 function closeCall() {
@@ -140,8 +154,14 @@ function closeCall() {
   setupView.setStream(null);
 }
 
+// Nachricht an die Bewegungserkennung: eigene Kamera oder Handy
+function sendToController(msg) {
+  if (local) local.receive(msg);
+  else if (activeConn && activeConn.open) activeConn.send(msg);
+}
+
 function sendSetupDone(run) {
-  if (activeConn && activeConn.open) activeConn.send({ type: 'SETUP_DONE', run });
+  sendToController({ type: 'SETUP_DONE', run });
 }
 
 function finishSetup() {
@@ -189,6 +209,104 @@ function handleCall(call) {
   call.answer(); // nur empfangen, der TV sendet kein Bild
 }
 
+// ---------- Eigene Kamera ----------
+// Hat dieses Gerät eine Kamera (z. B. MacBook), ist sie auf dem Startbild vorausgewählt; der QR-Code
+// bleibt daneben. Eingeschaltet wird sie erst nach Klick/OK. Verbindet sich ein Handy, übernimmt es.
+
+function stopLocal() {
+  if (!local) return;
+  const cam = local;
+  local = null;
+  setupView.setStream(null);
+  cam.stop();
+}
+
+function disconnectPhone() {
+  const conn = activeConn;
+  activeConn = null; // zuerst: der close-Handler soll nichts mehr anzeigen
+  closeCall();
+  if (conn) conn.close();
+}
+
+// Gehaltene Zustände der Kamera-Steuerung zurücksetzen
+function releaseMoves() {
+  dispatch({ type: 'DUCK', active: false }, 'remote');
+  dispatch({ type: 'ARMS_OUT', active: false }, 'remote');
+  dispatch({ type: 'STEER', value: 0 }, 'remote');
+  dispatch({ type: 'LANE', lane: 0 }, 'remote');
+}
+
+// Startbild zeigen: Kamera wählen. Ein laufendes Spiel (samt Musik) wartet so lange.
+function showStart({ error = '' } = {}) {
+  if (current) {
+    releaseMoves();
+    current.instance.setPaused(true);
+  }
+  setupView.hide();
+  menu.hide();
+  cameraErrorEl.textContent = error;
+  cameraErrorEl.hidden = !error;
+  overlay.classList.remove('hidden');
+  if (!ownCameraEl.hidden) useCameraBtn.focus();
+}
+
+function hideStart() {
+  overlay.classList.add('hidden');
+  cameraErrorEl.hidden = true;
+}
+
+async function playWithOwnCamera() {
+  stopLocal();
+  disconnectPhone();
+  hideStart();
+  startSetup({ ownCamera: true, wait: 'Bitte erlaube die Kamera …' });
+  const cam = createLocalCamera({
+    params,
+    onEvent: (evt) => { if (local === cam && !setupView.isOpen) dispatch(evt, 'remote'); },
+    onSetup: (msg) => { if (local === cam) handleSetupMessage(msg); },
+    onStream: (stream) => {
+      if (local !== cam || !setupView.isOpen) return;
+      setupView.setWaiting('Einen Moment, die Erkennung lädt …');
+      setupView.setStream(stream);
+    },
+    onLost: () => leaveOwnCamera(cam, 'Die Kamera wurde getrennt.'),
+  });
+  local = cam;
+  try {
+    await cam.start();
+  } catch (err) {
+    console.warn('eigene Kamera', err);
+    leaveOwnCamera(cam, cam.stream ? 'Die Körpererkennung konnte nicht geladen werden. Prüfe das Internet und versuche es nochmal.' : cameraErrorText(err));
+  }
+}
+
+function leaveOwnCamera(cam, error) {
+  if (!cam || local !== cam) return;
+  stopLocal();
+  showStart({ error });
+}
+
+function playWithoutCamera() {
+  stopLocal();
+  disconnectPhone();
+  hideStart();
+  showMenuOrResume();
+}
+
+async function checkCamera() {
+  const found = params.get('camera') !== 'off' && await hasCamera(); // ?camera=off: nur Handy anbieten
+  if (ownCameraEl.hidden !== found) return;
+  ownCameraEl.hidden = !found;
+  phoneTitleEl.hidden = !found;
+  pairHintEl.textContent = found ? '◀ ▶ wählen · OK starten' : 'Ohne Handy spielen: OK auf der Fernbedienung (oder Klick)';
+  if (found && pairingVisible()) useCameraBtn.focus();
+}
+
+useCameraBtn.addEventListener('click', playWithOwnCamera);
+noCameraBtn.addEventListener('click', playWithoutCamera);
+changeCameraBtn.addEventListener('click', () => showStart());
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', checkCamera);
+
 // ---------- Tastatur und Fernbedienung ----------
 // Zuordnung der Tasten zu Aktionen in js/input/keys.js (Steuerkreuz, OK, Zurück, Play/Pause …).
 
@@ -215,8 +333,15 @@ function armBack() {
 }
 
 function goBack() {
-  if (current || loader.loading) leaveGame(); // Spiel oder Ladevorgang → Spielauswahl
-  // In Einrichtung und Spielauswahl bleibt Zurück ohne Wirkung (beenden mit der Home-Taste).
+  if (pairingVisible()) {
+    if (local || activeConn) { // „Kamera ändern“ abgebrochen: weiter mit der bisherigen
+      hideStart();
+      showMenuOrResume();
+    }
+  } else if (setupView.isOpen) {
+    if (local) leaveOwnCamera(local); // doch lieber das Handy
+  } else if (current || loader.loading) leaveGame(); // Spiel oder Ladevorgang → Spielauswahl
+  // In Einrichtung mit dem Handy und Spielauswahl bleibt Zurück ohne Wirkung (beenden mit der Home-Taste).
 }
 
 window.addEventListener('popstate', () => {
@@ -232,17 +357,26 @@ window.addEventListener('keydown', (e) => {
     if (music) music.toggleMuted();
   } else if (setupView.isOpen) {
     if (action) e.preventDefault();
+    if (action === 'back') {
+      goBack();
+      return;
+    }
     // Kurz OK im Bewegungstest: diese Bewegung überspringen
     if (action === 'ok' && e.repeat) setupOkRepeat = true;
     // Erwachsene: Einrichtung überspringen (OK lange drücken, Tastatur: S)
     if ((action === 'ok' && okLong.press(performance.now())) || e.code === 'KeyS') finishSetup();
   } else if (pairingVisible()) {
-    if (action === 'ok') {
-      e.preventDefault(); // ohne Handy weiter (Tastatur/Fernbedienung)
-      overlay.classList.add('hidden');
-      showMenuOrResume();
-    }
+    if (!action || action === 'mute') return;
+    e.preventDefault();
+    if (e.repeat) return;
+    const focused = document.activeElement === noCameraBtn ? noCameraBtn : useCameraBtn;
+    if (action === 'back') goBack();
+    else if (action === 'ok') {
+      if (ownCameraEl.hidden) playWithoutCamera(); // ohne Handy weiter (Tastatur/Fernbedienung)
+      else focused.click();
+    } else if (!ownCameraEl.hidden) (focused === useCameraBtn ? noCameraBtn : useCameraBtn).focus();
   } else if (menu.isOpen) {
+    if (e.code === 'KeyK' && !e.repeat) showStart();
     if (action === 'back') e.preventDefault(); // in der Auswahl gelten nur Menütasten
   } else if (action === 'back') {
     e.preventDefault();
@@ -267,7 +401,7 @@ window.addEventListener('keyup', (e) => {
   if (action === 'ok') {
     const long = okLong.release(performance.now());
     if (long && setupView.isOpen) finishSetup();
-    else if (!setupOkRepeat && setupView.isOpen && setupView.step !== null && activeConn && activeConn.open) activeConn.send({ type: 'SETUP_SKIP', step: setupView.step });
+    else if (!setupOkRepeat && setupView.isOpen && setupView.step !== null) sendToController({ type: 'SETUP_SKIP', step: setupView.step });
     setupOkRepeat = false;
   } else if (action === 'down') dispatch({ type: 'DUCK', active: false }, 'local');
   else if ((action === 'left' || action === 'right') && steerKeys[action]) {
@@ -283,11 +417,10 @@ window.addEventListener('blur', () => {
   sendSteer();
 });
 
-// Klick auf den Kopplungs-Hinweis: ohne Handy weiterspielen (Tastatur, Maus).
+// Ohne eigene Kamera: Klick auf das Startbild spielt ohne Handy weiter (Tastatur, Maus).
 overlay.addEventListener('click', () => {
   armBack();
-  overlay.classList.add('hidden');
-  showMenuOrResume();
+  if (ownCameraEl.hidden) playWithoutCamera();
 });
 document.addEventListener('click', armBack); // jede Klick-Aktion (z. B. Spielkarte) sichert Zurück ab
 
@@ -317,7 +450,12 @@ function handleConnection(conn) {
   activeConn = conn;
   lastMoveT = 0;
   conn.on('open', () => {
-    overlay.classList.add('hidden');
+    stopLocal(); // das Handy übernimmt
+    if (current) {
+      releaseMoves();
+      current.instance.setPaused(true);
+    }
+    hideStart();
     setStatus('Verbunden');
     startSetup();
   });
@@ -337,18 +475,9 @@ function handleConnection(conn) {
   conn.on('close', () => {
     if (activeConn !== conn) return;
     activeConn = null;
-    // Spiel anhalten (Musik pausiert mit); gehaltene Zustände zurücksetzen.
-    if (current) {
-      dispatch({ type: 'DUCK', active: false }, 'remote');
-      dispatch({ type: 'ARMS_OUT', active: false }, 'remote');
-      dispatch({ type: 'STEER', value: 0 }, 'remote');
-      dispatch({ type: 'LANE', lane: 0 }, 'remote');
-      current.instance.setPaused(true);
-    }
+    if (local) return; // Verbindung kam nie zustande, die eigene Kamera steuert weiter
     closeCall();
-    setupView.hide();
-    menu.hide();
-    overlay.classList.remove('hidden');
+    showStart(); // hält das Spiel an
     setStatus('Verbindung getrennt – bitte erneut scannen');
   });
   conn.on('error', (err) => console.warn('conn error', err));
@@ -380,4 +509,5 @@ function startHost(attempt = 0) {
   });
 }
 
+checkCamera();
 startHost();

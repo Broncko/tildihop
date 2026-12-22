@@ -2,7 +2,7 @@
 // Enter/OK startet. Rein DOM, kennt nur die Spiele-Liste.
 import { GESTURE_TYPES } from './gestures/types.js';
 
-export function createGameMenu({ root, list, games, onSelect }) {
+export function createGameMenu({ root, list, games, onSelect, extra = [] }) {
   let open = false;
   const buttons = [];
 
@@ -35,10 +35,12 @@ export function createGameMenu({ root, list, games, onSelect }) {
     });
   }
 
+  const stops = [...buttons, ...extra]; // mit den Pfeiltasten erreichbar
+
   function move(delta) {
-    const i = buttons.indexOf(document.activeElement);
-    const next = (Math.max(i, 0) + delta + buttons.length) % buttons.length;
-    buttons[next].focus();
+    const i = stops.indexOf(document.activeElement);
+    const next = (Math.max(i, 0) + delta + stops.length) % stops.length;
+    stops[next].focus();
   }
 
   document.addEventListener('keydown', (e) => {

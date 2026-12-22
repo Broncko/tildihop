@@ -23,6 +23,8 @@ export function createSetupView(root) {
   const $ = (id) => root.querySelector(`#${id}`);
   const video = $('setup-video'), svg = $('setup-outline'), wait = $('setup-wait'), hint = $('setup-hint');
   const fill = $('setup-progress-fill'), title = $('setup-title'), lead = $('setup-lead'), list = $('setup-steps'), skip = $('setup-skip');
+  const back = $('setup-back');
+  let waiting = null; // Text, bis die ersten Daten kommen (eigene Kamera), sonst der fürs Handy
   let open = false, shown = null, step = null, W = 480, H = 640;
   let outline = null;
 
@@ -105,8 +107,11 @@ export function createSetupView(root) {
     get step() {
       return step;
     },
-    show() {
+    /** wait: Text, bis Daten kommen; ownCamera: Kamera dieses Geräts statt Handy */
+    show({ ownCamera = false, wait: text = null } = {}) {
       open = true;
+      back.hidden = !ownCamera;
+      this.setWaiting(text);
       outline = null;
       draw();
       root.classList.remove('hidden');
@@ -118,16 +123,21 @@ export function createSetupView(root) {
       root.classList.add('hidden');
       this.setStream(null);
     },
+    setWaiting(text) {
+      waiting = text;
+      wait.textContent = text || 'Kamera startet am Handy …';
+      if (open) this.update(null);
+    },
     setStream(stream) {
       video.srcObject = stream || null;
       wait.hidden = !!stream;
       if (stream) video.play().catch(() => {}); // stumm, Autoplay erlaubt
       if (!stream) this.update(null);
     },
-    // msg = { status, progress, outline, practice } vom Handy; null = noch keine Daten
+    // msg = { status, progress, outline, practice } vom Handy bzw. der eigenen Kamera; null = noch keine Daten
     update(msg) {
       if (!msg) {
-        showPosition(null, 0, video.srcObject ? HINTS.none : 'Tippe am Handy auf „Kamera starten“');
+        showPosition(null, 0, waiting || (video.srcObject ? HINTS.none : 'Tippe am Handy auf „Kamera starten“'));
         return;
       }
       const o = msg.outline;
