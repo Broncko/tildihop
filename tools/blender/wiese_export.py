@@ -43,6 +43,8 @@ FIGUREN = {  # Ausgabe: (Datei, Subdivision, Animationen)
     "koi": ("cute_fish_pack/Koi", 1, ["Swimming_Fast"]),
     "kugelfisch": ("cute_fish_pack/Puffer", 1, ["Swimming_Fast"]),
     "trex": ("dinosaurs_pack/Trex", 2, ["TRex_Run", "TRex_Attack", "TRex_Idle"]),
+    "drache": (os.path.join(SRC, "monsters/Assets/Quaternius/Ultimate Monsters/Flying/glTF/Dragon_Evolved.gltf"), 1,
+               ["Flying_Idle", "Fast_Flying", "Headbutt", "Yes", "HitReact", "Death"]),
 }
 TEX = [("Bark", 512), ("Leaves", 1024), ("Rocks", 1024), ("PathRocks", 512), ("", 512)]
 
@@ -143,7 +145,7 @@ for name, (path, sub, clips) in FIGUREN.items():
     if only not in (None, name, "figuren"):
         continue
     reset()
-    load(os.path.join(SHOW, path + ".glb"))
+    load(path if os.path.isabs(path) else os.path.join(SHOW, path + ".glb"))
     for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         round_off(o, 0, sub)
     for a in list(bpy.data.actions):

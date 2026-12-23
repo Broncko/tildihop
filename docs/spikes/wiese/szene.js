@@ -34,14 +34,19 @@ export async function erstelleSzene(canvas, { breite = 1920, ao = true, bloom = 
 
   const t0 = performance.now();
   const loader = new GLTFLoader(), basis = new URL('assets/', import.meta.url);
-  const [natur, req, ...figs] = await Promise.all(['natur', 'requisiten', ...FIGUREN].map((n) => loader.loadAsync(new URL(`${n}.glb`, basis).href)));
-  const figuren = Object.fromEntries(FIGUREN.map((n, i) => [n, figs[i]]));
+  const namen = [...FIGUREN, ...(level.DRACHE ? ['drache'] : [])];
+  const [natur, req, ...figs] = await Promise.all(['natur', 'requisiten', ...namen].map((n) => loader.loadAsync(new URL(`${n}.glb`, basis).href)));
+  K.setzeDauer(level.DAUER);
+  camera.far = Math.max(950, K.ENDE * 1.7); // Berge rings um die ganze Strecke
+  camera.updateProjectionMatrix();
+  const figuren = Object.fromEntries(namen.map((n, i) => [n, figs[i]]));
   const welt = baueWelt({ scene, renderer, natur: natur.scene, req: req.scene, level });
   const akteure = baueAkteure({ scene, natur: natur.scene, req: req.scene, figuren, level });
 
   const ziel = new THREE.Vector3();
   // spieler: Zustand aus js/run/state.js; ohne ihn läuft die Kamera von selbst (Vorschau)
   function zeige(t, spieler = null) {
+    if (K.DAUER !== level.DAUER) K.setzeDauer(level.DAUER);
     t = K.clamp(t, 0, K.DAUER + 600);
     const k = akteure.kamera(t, spieler); // { d, y, blickD, blickY, fov, rollen, wackeln }
     const s = K.S(t);

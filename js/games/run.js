@@ -1,5 +1,5 @@
-// Spiel "Bunte Wiese": Lauf aus der Ego-Perspektive, je Level 60 Sekunden, Springen, Ducken, Seitschritt.
-// Level 2 öffnet sich erst, wenn Level 1 bis ins Ziel gespielt wurde (egal mit wie vielen Sternen).
+// Spiel "Bunte Wiese": Lauf aus der Ego-Perspektive, Springen, Ducken, Seitschritt, ab Level 3 Hinlegen.
+// Jedes Level öffnet sich erst, wenn das vorige bis ins Ziel gespielt wurde (egal mit wie vielen Sternen).
 // Regeln: js/run/state.js (rein), Anzeige: js/run/hud.js, Szene und Level: docs/spikes/wiese/ (Spike #19).
 // Die Szene (three.js, Modelle) wird erst in create() geladen; tv.html braucht dafür die Import-Map.
 import { createRun } from '../run/state.js';
@@ -20,11 +20,11 @@ export function merkeLevel(nr) {
   try { localStorage.setItem(KEY, String(gespielt)); } catch { /* privater Modus o. Ä. */ }
 }
 
-const lauf = ({ nr, naechstes = null, ...meta }) => ({
+const lauf = ({ nr, naechstes = null, gestures = ['JUMP', 'DUCK', 'LANE', 'MOVE'], ...meta }) => ({
   ...meta,
   /** Hinweis, warum das Spiel noch nicht wählbar ist, sonst null */
   gesperrt: () => (gespieltesLevel() >= nr - 1 ? null : `Spiele zuerst Level ${nr - 1} bis ins Ziel!`),
-  gestures: ['JUMP', 'DUCK', 'LANE', 'MOVE'],
+  gestures,
   music: MUSIK,
 
   async create(canvas, { music, sfx, starte } = {}) {
@@ -38,7 +38,7 @@ const lauf = ({ nr, naechstes = null, ...meta }) => ({
     const szene = await erstelleSzene(canvas, { breite: parseInt(params.get('res'), 10) || 1920, level });
     Object.assign(canvas.style, { width: '100vw', height: '100vh' }); // füllt den Schirm bei jeder inneren Auflösung
     const hud = createRunHud(canvas);
-    const spiel = createRun({ hindernisse: level.HINDERNISSE, dauer: LEVEL.DAUER }, level.REGELN);
+    const spiel = createRun({ hindernisse: level.HINDERNISSE, dauer: level.DAUER }, level.REGELN);
     const weiter = starte && naechstes; // nach dem Ziel geht es mit dem nächsten Level weiter
     const debug = params.get('debug') === '1';
     let paused = false, destroyed = false, rafId = null, letzte = null, fertigSeit = 0, bilder = 0, seit = 0, fps = 0, messN = 0, messMs = 0, stufe = 0;
@@ -47,7 +47,7 @@ const lauf = ({ nr, naechstes = null, ...meta }) => ({
     function anfang() {
       hud.hideResult();
       hud.hideNochmal();
-      hud.setScore(0);
+      hud.setScore(spiel.geschafft); // am Speicherpunkt zählen die Hindernisse davor schon
       hud.pop('3', 'zahl');
     }
     function neu() {
@@ -65,9 +65,11 @@ const lauf = ({ nr, naechstes = null, ...meta }) => ({
           hud.pop(LOB[e.i % LOB.length], 'gut');
           ton('ring');
         } else if (e.type === 'treffer') {
-          hud.pop(e.grund === 'frueh' ? 'Zu früh!' : e.grund === 'keiner' ? 'Kein Sprung!' : 'Hoppla!', 'hoppla');
+          hud.pop(e.grund === 'frueh' ? 'Zu früh!' : e.grund === 'keiner' ? 'Kein Sprung!' : e.grund === 'tiefer' ? 'Ganz flach hinlegen!' : 'Hoppla!', 'hoppla');
           ton('crash');
         } else if (e.type === 'spring') hud.pop('Spring!', 'zahl');
+        else if (e.type === 'leg') hud.pop('Hinlegen!', 'zahl');
+        else if (e.type === 'auf') hud.pop('Aufstehen!', 'zahl');
         else if (e.type === 'spaet') hud.pop('Zu spät!', 'hoppla');
         else if (e.type === 'pause') hud.showNochmal(e);
         else if (e.type === 'neustart') anfang(); // Musik läuft weiter
@@ -92,11 +94,13 @@ const lauf = ({ nr, naechstes = null, ...meta }) => ({
         messN = messMs = 0;
       }
       if (spiel.phase === 'lauf') for (const k of szene.klaenge) if (k.t > vorher && k.t <= spiel.t) ton(k.k);
-      szene.zeige(spiel.phase === 'countdown' ? 1.2 - spiel.countdown * 0.4 : spiel.t, spiel);
+      // Beim Zählen läuft die Szene langsam auf den Start zu (am Speicherpunkt fast in Zeitlupe, dort ist der Lauf schon im Gang)
+      const zaehlTempo = spiel.startT > 2 ? 0.12 : 0.4;
+      szene.zeige(spiel.phase === 'countdown' ? spiel.startT - spiel.countdown * zaehlTempo : spiel.t, spiel);
       if (debug) {
         bilder++;
         if (now - seit > 500) { fps = (bilder * 1000) / (now - seit); bilder = 0; seit = now; }
-        hud.setDebug(`${fps.toFixed(0)} FPS · ${canvas.width}×${canvas.height} · ${spiel.t.toFixed(1)} s · Spur ${spiel.spur} · Seite ${spiel.d.toFixed(2)} · ${spiel.duck ? 'geduckt' : spiel.sprung ? 'Sprung' : 'läuft'}`);
+        hud.setDebug(`${fps.toFixed(0)} FPS · ${canvas.width}×${canvas.height} · ${spiel.t.toFixed(1)} s · Spur ${spiel.spur} · Seite ${spiel.d.toFixed(2)} · ${spiel.liegt ? 'liegt' : spiel.duck ? 'geduckt' : spiel.sprung ? 'Sprung' : 'läuft'}`);
       }
     }
 
@@ -126,7 +130,8 @@ const lauf = ({ nr, naechstes = null, ...meta }) => ({
         paused = !!p;
         letzte = null; // Pause nicht nachholen
         if (paused) {
-          spiel.bewegung({ type: 'DUCK', active: false });
+          spiel.bewegung({ type: 'DUCK', active: false }, true);
+          spiel.bewegung({ type: 'LIE', active: false });
           spiel.bewegung({ type: 'LANE', lane: 0 });
           spiel.bewegung({ type: 'MOVE', x: 0, y: 0 });
         }
@@ -152,7 +157,13 @@ export const run = lauf({
 });
 
 export const run2 = lauf({
-  id: 'run2', nr: 2,
+  id: 'run2', nr: 2, naechstes: 'run3',
   name: 'Bunte Wiese 2: Der Krabbenkönig',
   description: 'Level 2: Stachelpendel, Bienenschwärme und am Ende der Krabbenkönig! Schaffe alle Hindernisse, sonst geht es von vorn los.',
+});
+
+export const run3 = lauf({
+  id: 'run3', nr: 3, gestures: ['JUMP', 'DUCK', 'LIE', 'LANE', 'MOVE'],
+  name: 'Bunte Wiese 3: Der Wolkendrache',
+  description: 'Level 3: 90 Sekunden mit Geysiren, Schnappblumen und dem Wolkendrachen! Neu: Leg dich flach auf den Boden. Ab dem Drachen gibt es einen Speicherpunkt.',
 });

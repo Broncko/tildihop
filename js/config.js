@@ -137,6 +137,13 @@ export const POSE = {
   // Ersatz für ein fehlendes Handgelenk (Hochformat: Hände oft außerhalb des Bildes): Der
   // Ellbogen sitzt etwa in der Mitte des Arms, seine Auslage wird mit diesem Faktor hochgerechnet.
   elbowReach: 1.8,
+  // Tief unten (Hinlegen): seitliche Lage zählt nicht, nach dem Aufstehen gilt der neue Platz als Mitte
+  deepHip: 0.8, // Hüfte so viel unter der Stehhöhe (Torso-Längen)
+  deepShoulders: 1.3, // Schultern so tief und dann verschwunden = vermutlich liegend (deepLost)
+  deepLostResetMs: 8000, // dann so lange nicht neu kalibrieren
+  upBand: 0.35, // wieder aufgestanden: Hüfte höchstens so weit neben der Stehhöhe …
+  upStillMs: 300, // … und so lange ruhig
+  upMaxMs: 1500, // spätestens dann
   shiftBand: 0.35, // seitliche Standposition nur innerhalb ± so viel (Torso-Längen) nachführen
 };
 
@@ -179,6 +186,7 @@ export const PRACTICE = {
   minDuck: 0.22,
   minLane: 0.33,
   minArms: 0.4,
+  minLie: 1.6,
 };
 
 // Schwellen in Torso-Längen (Schulter–Hüfte), damit sie vom Abstand unabhängig sind.
@@ -203,6 +211,17 @@ export const GESTURES = {
     exitHoldMs: 100,
     heartbeatMs: 200, // Zustand wird wiederholt (Kanal ist unzuverlässig)
     releaseLostMs: 500, // Körper weg: Zustand so lange halten, dann loslassen
+  },
+  // Hinlegen: flach am Boden, quer zur Kamera (Stehen → Liegen: Schultern etwa 2,4, Hüfte etwa 1,35 tiefer)
+  LIE: {
+    enterDepth: 1.8, // Schulterabsenkung (Torso-Längen); Sitzen und tiefe Hocke bleiben darunter
+    enterHip: 0.95, // Hüftabsenkung; im Vierfüßlerstand nur etwa 0,7
+    exitDepth: 1.2,
+    enterHoldMs: 150,
+    exitHoldMs: 150,
+    lostEnterMs: 300, // Körper aus tiefer Haltung verschwunden: so lange weg = liegt
+    heartbeatMs: 200,
+    releaseLostMs: 5000, // … und so lange höchstens
   },
   // Arme seitlich ausgebreitet (wie Flügel), gehaltener Zustand wie DUCK.
   ARMS_OUT: {

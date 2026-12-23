@@ -41,7 +41,7 @@ await Promise.all([
     await b.key('Enter');
     await b.waitFor("document.getElementById('setup').dataset.status === 'ok'", 20000, 'Position gut');
     await shot('einrichtung');
-    for (const [i, n] of ['jump', 'duck', 'left', 'right', 'arms', 'tilt'].entries()) {
+    for (const [i, n] of ['jump', 'duck', 'left', 'right', 'arms', 'tilt', 'lie'].entries()) {
       await b.waitFor(`document.querySelectorAll('#setup-steps li')[${i}].className === 'now' && document.getElementById('setup').dataset.status === 'task' && !/^(Stell dich|Super!)/.test(${HINT})`, 15000, `Aufgabe ${n}`);
       await b.evaluate(`tu('${n}')`);
       await b.waitFor(`document.querySelectorAll('#setup-steps li')[${i}].className === 'ok'`, 6000, `${n} erkannt`);

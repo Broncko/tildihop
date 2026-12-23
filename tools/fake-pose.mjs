@@ -20,6 +20,7 @@ function punkte(video) {
     if (mv.name === 'arms' || mv.name === 'tilt') arm = u < 6;
     if (mv.name === 'tilt') tilt = 0.45 * glatt(u / 0.4) * (1 - glatt((u - 5) / 0.4));
   }
+  const liegt = mv && mv.name === 'lie' ? (() => { const u = (performance.now() - mv.t) / 1000; return glatt(u / 1.2) * (1 - glatt((u - 2.6) / 1.2)); })() : 0;
   const kopf = fuss - h, lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0 }));
   const hy = kopf + 0.52 * h - up * T, setze = (i, dx, y, oben = false) => {
     let px = dx * h, py = y;
@@ -30,6 +31,8 @@ function punkte(video) {
   for (const [l, r, dx, dy] of [[11, 12, 0.1, -0.34], [13, 14, arm ? 0.26 : 0.13, arm ? -0.34 : -0.15], [15, 16, arm ? 0.42 : 0.15, arm ? -0.34 : 0.02]]) { setze(l, dx, hy + dy * h, true); setze(r, -dx, hy + dy * h, true); }
   setze(23, 0.05, hy); setze(24, -0.05, hy);
   for (const [l, r, y] of [[25, 26, 0.76], [27, 28, 1]]) { setze(l, 0.05, kopf + y * h - Math.max(0, up) * T); setze(r, -0.05, kopf + y * h - Math.max(0, up) * T); }
+  // Hinlegen: um die Füße zur Seite kippen, bis alles knapp über dem Boden liegt
+  if (liegt) for (const p of lm) if (p.visibility) { const w = liegt * Math.PI / 2, dx = (p.x - x) * a, dy = fuss - p.y; p.x = x + (dx * Math.cos(w) + dy * Math.sin(w) - 0.5 * h * liegt) / a; p.y = fuss - (dy * Math.cos(w) - dx * Math.sin(w)) - 0.06 * h * liegt; }
   return lm;
 }
 export const FilesetResolver = { forVisionTasks: async () => ({}) };

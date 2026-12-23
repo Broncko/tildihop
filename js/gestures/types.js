@@ -5,6 +5,7 @@
 export const GESTURE_TYPES = Object.freeze({
   JUMP: Object.freeze({ kind: 'impulse', label: 'Springen' }),
   DUCK: Object.freeze({ kind: 'state', label: 'Ducken' }),
+  LIE: Object.freeze({ kind: 'state', label: 'Hinlegen' }), // flach am Boden; DUCK ist dabei meist auch aktiv
   ARMS_OUT: Object.freeze({ kind: 'state', label: 'Arme ausbreiten' }),
   // value −1 … +1: Neigung nach links (−) / rechts (+) aus Sicht des Kindes; 0 ohne ARMS_OUT.
   STEER: Object.freeze({ kind: 'continuous', label: 'Kippen' }),

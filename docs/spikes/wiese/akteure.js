@@ -6,6 +6,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import * as K from './strecke.js';
 import { FLUSS_T, SPRUNG_AB } from './level.js';
 import { baueKrabbenkoenig } from './krabbenkoenig.js';
+import { baueHindernisse3 } from './hindernisse3.js';
+import { baueDrache } from './drache.js';
 import { holeTeile } from './welt.js';
 import { erzeugePartikel } from './partikel.js';
 
@@ -15,7 +17,6 @@ const PI = Math.PI;
 // ---------------------------------------------------------------- Drehbuch (Zeiten der Kamera in s)
 const GASSE = 1.45; // so weit neben der Wegmitte läuft man am Hindernis vorbei
 const SPRUNG_S = 0.86, SPRUNG_H = 1.35;
-const E = K.DAUER - 30; // E: Verschiebung des Finales
 const PAL = ['#ff3b5c', '#ffb800', '#2fc6ff', '#7be04a', '#b25cff', '#ff7ad1'];
 
 const sprung = (t, liste) => { for (const tj of liste) { const u = (t - tj) / SPRUNG_S + 0.5; if (u > 0 && u < 1) return 4 * u * (1 - u); } return 0; };
@@ -232,9 +233,11 @@ function trexAugen(fig) {
 
 export function baueAkteure({ scene, natur, req, figuren: F, level }) {
   const { HINDERNISSE, SPRUENGE, DUCKEN, HERDEN, KANONEN, PILZWALD } = level;
+  const E = K.DAUER - 30; // Verschiebung des Finales
   const TREX_T = level.TREX_T ?? 1e3, sTrex = level.TREX_T ? S(TREX_T) : -1e3; // ohne T-Rex: nie
   const SEITEN = HINDERNISSE.filter((h) => h.was === 'links' || h.was === 'rechts').map((h) => ({ ...h, r: h.was === 'links' ? -1 : 1, halt: h.halt ?? 0.25 }));
   const geduckt = (t) => Math.max(0, ...DUCKEN.map(([a, b]) => smooth(a, a + 0.3, t) * (1 - smooth(b - 0.05, b + 0.3, t))));
+  const liegend = (t) => Math.max(0, ...level.LIEGEN.map(([a, b]) => smooth(a - 0.7, a, t) * (1 - smooth(b, b + 0.7, t))));
   const spur = (t) => SEITEN.reduce((d, h) => d + h.r * GASSE * smooth(h.t - 0.9, h.t - 0.35, t) * (1 - smooth(h.t + h.halt, h.t + h.halt + 0.6, t)), 0);
   const rnd = K.zufall(2024), v = new THREE.Vector3(), v2 = new THREE.Vector3();
   const szenen = []; // Funktionen (t, s) je Bild
@@ -377,7 +380,8 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
   for (let i = 0; i < publikum; i++) {
     const s = 8 + (i * (K.ENDE - 6)) / publikum + rnd() * 3, seite = i % 2 ? 1 : -1, d = seite * (4.6 + rnd() * 2.6);
     if (Math.abs(s - K.FLUSS) < 13 || HERDEN.some(([t]) => s > S(t) - 14 && s < S(t) + 11) || (Math.abs(s - sTrex) < 12 && seite > 0)
-      || HINDERNISSE.some((h) => (h.art === 'balken' || h.art === 'schlauch') && Math.abs(s - S(h.t)) < 2) || KANONEN.some((t) => Math.abs(s - S(t)) < 9)) continue;
+      || HINDERNISSE.some((h) => ['balken', 'schlauch', 'tunnel', 'walze', 'blume'].includes(h.art) && Math.abs(s - S(h.t)) < (h.art === 'tunnel' ? 7 : 2))
+      || (level.DRACHE && s > S(level.DRACHE.von) && s < S(level.DRACHE.bis)) || KANONEN.some((t) => Math.abs(s - S(t)) < 9)) continue;
     const g = 0.45 + rnd() * 0.4, tN = zeitBei(s);
     huepfer(neuesMonster(i, g), () => d, () => s, tN - 7, tN + 0.6, 1.4 + rnd() * 0.5, rnd(), 0.5 + rnd() * 0.5, () => -seite * 0.75, i % 3 === 0);
   }
@@ -416,8 +420,8 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
     p.scale.setScalar(gr * (an ? 1.35 + 0.12 * Math.sin(t * 16) : 1));
   };
   // Pfeil nach oben (Springen) oder unten (Ducken)
-  const hinweis = (tM, d, y, auf, ab = 7) => {
-    const p = new THREE.Mesh(pfeilGeo, pfeilMat), s = S(tM) - 0.55;
+  const hinweis = (tM, d, y, auf, ab = 7, vorn = 0.55) => {
+    const p = new THREE.Mesh(pfeilGeo, pfeilMat), s = S(tM) - vorn;
     scene.add(schatten(p));
     szenen.push((t) => {
       if (!(p.visible = t > tM - ab && t < tM + 0.3)) return;
@@ -432,7 +436,7 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
     szenen.push((t) => {
       if (!(p.visible = t > h.t - ab && t < h.t)) return;
       const puls = Math.sin(t * 7);
-      ort(p.position, h.r * (-1.25 + 0.13 * puls), S(h.t) - 0.3, h.art === 'pilze' ? 3.05 : 2.55);
+      ort(p.position, h.r * (-1.25 + 0.13 * puls), S(h.t) - (h.vorn ?? 0.3), h.art === 'pilze' ? 3.05 : 2.55);
       p.scale.set(h.r * (1.15 + 0.08 * puls), 1.15 + 0.08 * puls, 1);
     });
   };
@@ -482,6 +486,7 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
     scene.add(kern);
     return kern;
   };
+  let drache = null;
   const baue = {
     wand: (h, s) => wand(h.t, -h.r, h.farbe, '#ffffff'),
     huerde(h, s) {
@@ -584,14 +589,36 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
     },
     schlag: (h) => seitlich(h, 2.7),
   });
-  const SPAET = { trex: 2.4, schnapper: 2.4, feger: 2.4, koenig: 1.5 }; // Pfeil erst, wenn der Gegner bereit ist
-  const HOCH = { stamm: 1.75, feger: 1.75, koenig: 2.2 };
+  if (level.EIGENE_WELT) {
+    const wolkenForm = ['Cloud_1', 'Cloud_2', 'Cloud_3'].map((n) => { const g = reqGeo(n)[0].geometry.clone(); g.computeBoundingSphere(); const { center: c, radius: r } = g.boundingSphere; return g.translate(-c.x, -c.y, -c.z).scale(1 / r, 1 / r, 1 / r); });
+    const wolke = (i, f = '#ffffff', glut = '#bcd6f5') => schatten(new THREE.Mesh(wolkenForm[i % 3], lack(f, 0.95, { emissive: glut, emissiveIntensity: 0.28 })));
+    Object.assign(baue, baueHindernisse3({ scene, partikel, lack, schatten, stamm: (l, r) => baumstamm(rinde, l, r), wolke, staubBei, seitlich, szenen, klaenge }));
+    drache = baueDrache({ scene, level, Figur, vorlage, gltf: F.drache, figurMat, lack, schatten, wolke, partikel, staubBei, seitlich, klaenge, szenen, publikum: PAL });
+  }
+  // Hinlegen: zwei Pfeile untereinander nach unten, wandern abwärts
+  const hinlegen = (tM, sP, ab) => {
+    for (const k of [0, 1]) {
+      const p = schatten(new THREE.Mesh(pfeilGeo, lack('#ffd42e', 0.28, { emissive: '#ff9d00', emissiveIntensity: 0.35 })));
+      scene.add(p);
+      szenen.push((t) => {
+        if (!(p.visible = t > tM - ab && t < tM - 0.5)) return;
+        const u = (t * 1.5) % 1;
+        ort(p.position, 0, sP, 1.45 - k * 0.65 - 0.18 * u);
+        p.rotation.set(0, 0, -PI / 2);
+        p.scale.setScalar((k ? 0.85 : 0.65) * (1 + 0.1 * Math.sin(t * 9)));
+      });
+    }
+  };
+  const SPAET = { trex: 2.4, schnapper: 2.4, feger: 2.4, koenig: 1.5, blume: 2.4, schwanz: 2.0, fluegel: 2.2, drache: 1.6 }; // Pfeil erst, wenn der Gegner bereit ist
+  const HOCH = { stamm: 1.75, feger: 1.75, koenig: 2.2, blume: 2.5, schwanz: 2.3, drache: 2.2 };
+  const FEST = new Set(['geysir', 'feuerball', 'schwanz', 'drache']); // fliegen nach einem Treffer nicht weg
   for (const h of HINDERNISSE) {
     const ab = scene.children.length;
     baue[h.art]?.({ ...h, r: h.was === 'links' ? -1 : 1 }, S(h.t));
-    if (h.was === 'springen' && h.art !== 'rollkugel') hinweis(h.t, 0, HOCH[h.art] ?? 1.45, 1, SPAET[h.art]);
+    if (h.was === 'springen' && h.art !== 'rollkugel') hinweis(h.t, 0, HOCH[h.art] ?? 1.45, 1, SPAET[h.art], h.art === 'drache' ? 0.6 : undefined);
     if (h.was === 'ducken' && h.art !== 'bienen') hinweis(h.t, 0, 2.05, -1, SPAET[h.art]);
-    if (h.was !== 'ducken') merke(h.t, ab);
+    if (h.was === 'hinlegen') hinlegen(h.t, S(h.t) - (h.art === 'tunnel' ? 2.6 : 1.6), h.art === 'tiefflug' ? 2.6 : 7);
+    if (h.was !== 'ducken' && h.was !== 'hinlegen' && !FEST.has(h.art)) merke(h.t, ab);
   }
 
   // ------------------------------------------------ Pilzwald: Riesenpilze beiderseits, Monster hüpfen dazwischen
@@ -639,7 +666,7 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
   // Kleine Monster purzeln in Bögen von einer Seite zur anderen über den Weg (füllt die ruhigeren Stellen)
   const purzler = [];
   for (const [von, anz, vor] of level.PURZLER) for (let i = 0; i < anz; i++) purzler.push([von + i * 0.27, S(von + i * 0.27) + vor + (i % 3) * 1.6, i % 2 ? 1 : -1]);
-  const steht = (s) => HINDERNISSE.some((h) => h.art !== 'rollkugel' && s > S(h.t) - 1.6 && s < S(h.t) + 3);
+  const steht = (s) => HINDERNISSE.some((h) => h.art === 'tunnel' && Math.abs(s - S(h.t)) < 9) || HINDERNISSE.some((h) => h.art !== 'rollkugel' && s > S(h.t) - 1.6 && s < S(h.t) + 3);
   purzler.filter(([, s]) => !steht(s)).forEach(([tA, sF, seite], i) => {
     const f = neuesMonster(i + 1, 0.46 + rnd() * 0.16), D = 0.62, W = 3.1, N = 4; // N Hüpfer zu je W Metern
     for (let k = 1; k <= N; k++) if (Math.abs(sF - K.FLUSS) > 13) staubBei(tA + k * D, seite * (k * W - 6.2), sF, 7, 0.28);
@@ -662,7 +689,7 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
   const fz = felsTeil.geo.boundingSphere;
   const felsGeo = felsTeil.geo.clone().translate(-fz.center.x, -fz.center.y, -fz.center.z);
   const tFels = HINDERNISSE.find((h) => h.art === 'huerde').t, sFelsen = S(tFels);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 5 && HERDEN.some(([t]) => Math.abs(t - tFels) < 3); i++) { // braucht die Lichtung der Herde
     const m = new THREE.Mesh(felsGeo, felsTeil.mat), r = 0.62 + (i % 2) * 0.16, tM = tFels + [-0.3, -0.6, 0.55, 1.0, -1.0][i], sF = [sFelsen + 1.6, sFelsen + 3.0, sFelsen + 4.6, sFelsen - 2.6, sFelsen - 1][i], seite = i % 2 ? 1 : -1;
     m.scale.setScalar((r * 1.12) / fz.radius);
     m.castShadow = m.receiveShadow = true;
@@ -807,14 +834,14 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
   // Festgesellschaft
   for (let i = 0; i < 16; i++) {
     const seite = i % 2 ? 1 : -1, d = seite * (4.7 + (i % 3) * 1.5), s = K.ENDE + 1.5 + Math.floor(i / 2) * 1.35, ph = rnd();
-    if (koenig && seite < 0 && i > 8) continue; // Platz für den Krabbenkönig
+    if ((koenig || drache) && seite < 0 && i > (drache ? 4 : 8)) continue; // Platz für den Endgegner
     if (i % 4 === 2) {
       const k = new Figur(krabbeV[i % 3], scene, 0.62);
       szenen.push((t) => { if (k.sicht(t > 22 + E)) { k.stelle(d, s, Math.abs(Math.sin(t * 6 + ph)) * 0.35, -seite * 0.6); k.pose({ Dance: [1, t * 1.3 + ph] }); } });
     } else huepfer(neuesMonster(i, 0.6 + (i % 3) * 0.13), () => d, () => s, 22 + E, 1e9, 1.7, ph, 0.9, () => -seite * 0.6, i % 3 === 0);
   }
   for (const [d, ds, a] of [[-6.6, 13, 0], [6.4, 13.5, 1], [9.5, 11, 2]]) {
-    if (koenig && d < 0) continue;
+    if ((koenig || drache) && d < 0) continue;
     const f = new Figur(a === 1 ? alpakaV : kuhV[a], scene, 0.45);
     szenen.push((t) => { if (f.sicht(t > 22 + E)) { f.stelle(d, K.ENDE + ds, Math.abs(Math.sin(t * 5 + d)) * 0.3, -Math.sign(d) * 0.5); f.pose({ Idle: [1, t] }); } });
   }
@@ -826,7 +853,7 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
   const bewegt = new Set();
   const zurueck = () => { for (const o of bewegt) { const q = ruhe.get(o); o.position.copy(q.p); o.rotation.copy(q.r); o.visible = q.an; } bewegt.clear(); };
   const stosseWeg = (h, dt) => {
-    if (dt < 0 || h.was === 'ducken') return;
+    if (dt < 0 || !teile.has(h.t)) return;
     const seite = h.was === 'links' ? 1 : -1;
     (teile.get(h.t) || []).forEach((o, i) => {
       bewegt.add(o);
@@ -843,23 +870,23 @@ export function baueAkteure({ scene, natur, req, figuren: F, level }) {
     klaenge,
     laeufer: (t, sp) => [[S(t), sp ? sp.hoch : sprung(t, SPRUENGE)]],
     kamera(t, sp) {
-      const hoch = sp ? sp.hoch : sprung(t, SPRUENGE), du = sp ? sp.du : geduckt(t), lauf = K.tempo(t) * (1 - du * 0.6) * (hoch > 0 ? 0 : 1), d = sp ? sp.d : spur(t), tx = t - TREX_T + 24.75; // tx: Zeit im Auftritt des T-Rex
+      const hoch = sp ? sp.hoch : sprung(t, SPRUENGE), li = sp ? sp.li : liegend(t), du = sp ? sp.du : Math.max(li, geduckt(t)), lauf = K.tempo(t) * (1 - du * 0.6) * (hoch > 0 ? 0 : 1), d = sp ? sp.d : spur(t), tx = t - TREX_T + 24.75; // tx: Zeit im Auftritt des T-Rex
       let landung = 0;
       for (const tl of sp ? [sp.landung] : SPRUENGE.map((x) => x + SPRUNG_S / 2)) { const u = t - tl; if (u > 0 && u < 0.4) landung = Math.sin((u / 0.4) * PI) * 0.16; }
       const schritt = Math.abs(Math.sin(t * PI * 2.7)) * 0.075 * lauf;
       const stampf = [19.8, 20.13, 20.46, 20.79, 21.12, 21.45, 22.0].reduce((a, ts) => a + (tx > ts ? Math.exp(-(tx - ts) * 7) * 0.7 : 0), 0);
       const bruell = smooth(22.1, 22.4, tx) * (1 - smooth(23.2, 23.7, tx)) * 0.8;
       return {
-        d, y: mix(1.62, 0.72, du) + hoch * SPRUNG_H - landung + schritt,
-        blickD: d * 0.45, blickY: mix(1.25, 0.95, du) + hoch * 0.45 + 2.2 * smooth(21.3, 22.1, tx) * (1 - smooth(23.3, 24.0, tx)) + 1.0 * smooth(27.8, 29.5, t - E),
+        d, y: mix(mix(1.62, 0.72, du), 0.3, li) + hoch * SPRUNG_H - landung + schritt,
+        blickD: d * 0.45, blickY: mix(mix(1.25, 0.95, du), 0.8, li) + (drache ? drache.blick(t) : 0) + hoch * 0.45 + 2.2 * smooth(21.3, 22.1, tx) * (1 - smooth(23.3, 24.0, tx)) + 1.0 * smooth(27.8, 29.5, t - E),
         fov: 62 + 7 * K.tempo(t) + 4 * hoch - 3 * du, rollen: (sp ? sp.vd * 0.24 : spur(t + 0.12) - spur(t - 0.12)) * -0.045 + (sp ? 0.05 * sp.wucht * Math.sin(t * 24) : 0) + Math.sin(t * PI * 2.7) * 0.004 * lauf,
-        wackeln: Math.min(1.6, stampf + bruell + (koenig ? koenig.beben(t) : 0) + (sp ? 1.3 * sp.wucht : 0)),
+        wackeln: Math.min(1.6, stampf + bruell + ((koenig || drache)?.beben(t) ?? 0) + (sp ? 1.3 * sp.wucht : 0)),
       };
     },
     zeige(t, sp) {
       const s = S(t);
       zurueck(); // weggestoßene Hindernisse an ihren Platz, bevor die Regie läuft
-      for (const f of szenen) f(t, s);
+      for (const f of szenen) f(t, s, sp);
       if (sp) for (const [i, t0] of sp.trefferZeit) stosseWeg(HINDERNISSE[i], t - t0);
       partikel.zeige(t);
     },

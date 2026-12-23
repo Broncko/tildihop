@@ -1,7 +1,6 @@
 // Strecke und Gelände als reine Funktionen: Zeit → Weg, Weg → Position, Höhe.
 // s = Weg in Metern (Laufrichtung −z), d = seitlicher Abstand zur Wegmitte (+ = rechts).
-import { DAUER, FLUSS_T } from './level.js';
-export { DAUER };
+import { FLUSS_T, LEVELS } from './level.js';
 const V = 7.6;
 
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -32,6 +31,8 @@ const rampe = (t, a, b) => { // Integral der weichen Rampe 0 → 1
   const u = (t - a) / (b - a);
   return (b - a) * (u ** 3 - u ** 4 / 2);
 };
+// Dauer des laufenden Levels (s); sie bestimmt nur, wo der Weg endet
+export let DAUER = LEVELS[0].DAUER;
 export const S = (t) => V * (rampe(t, 1.3, 2.3) - rampe(t, DAUER - 2.4, DAUER - 0.4));
 export const tempo = (t) => smooth(1.3, 2.3, t) * (1 - smooth(DAUER - 2.4, DAUER - 0.4, t));
 export function zeitBei(s) { // Umkehrung von S
@@ -39,7 +40,9 @@ export function zeitBei(s) { // Umkehrung von S
   for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (S(m) < s) a = m; else b = m; }
   return (a + b) / 2;
 }
-export const ENDE = S(DAUER);
+export let ENDE = S(DAUER);
+/** Vor dem Aufbau einer Szene: Strecke auf die Dauer ihres Levels einstellen. */
+export function setzeDauer(d) { DAUER = d; ENDE = S(d); }
 
 export const pfadX = (s) => 6 * Math.sin(s / 40) + 1.2 * (Math.sin(s / 15 + 1) - Math.sin(1));
 const pfadDX = (s) => (6 / 40) * Math.cos(s / 40) + (1.2 / 15) * Math.cos(s / 15 + 1);
