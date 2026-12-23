@@ -1,19 +1,25 @@
 // Die Level von „Bunte Wiese“ als Tabellen. Alle Zeiten in Sekunden: der Moment, in dem man den Ort erreicht.
 // Strecke, Fluss und Landschaft sind in allen Leveln gleich (strecke.js, welt.js).
-// was: springen | ducken | links | rechts (Richtung, in die man ausweicht); art: Aussehen des Hindernisses
+// was: springen | ducken | hinlegen | links | rechts (Richtung, in die man ausweicht); art: Aussehen des Hindernisses
 // pruef: Bewertung im Spiel so viele Sekunden vor t (js/run/state.js)
+// luft: ein Sprung bleibt so lange nach t noch in der Luft (langes Hindernis; sonst 0,3 s)
 // halt: so lange bleibt man nach dem Hindernis noch auf der Seite
-export const DAUER = 60;
+// Je Level: DAUER = Länge in Sekunden bis ins Ziel
 export const FLUSS_T = 22;
 export const SPRUNG_AB = 1.5; // so viele Sekunden vor dem Hindernis zählt ein Sprung; dann wird der Pfeil grün
 
-const spanne = (h) => (h.was === 'ducken' ? [h.t + (h.von ?? -0.45), h.t + (h.bis ?? 0.5)] : [h.t, h.t + (h.was === 'springen' ? 0 : h.halt ?? 0.25)]);
+export const LIEGE_ABSTAND = 3; // vor und nach dem Hinlegen bleibt mindestens so viel Zeit
+
+const spanne = (h) => (h.was === 'hinlegen' ? [h.t + (h.von ?? -0.5), h.t + (h.bis ?? 0.6)]
+  : h.was === 'ducken' ? [h.t + (h.von ?? -0.45), h.t + (h.bis ?? 0.5)] : [h.t, h.t + (h.was === 'springen' ? 0 : h.halt ?? 0.25)]);
 function level(L) {
   L.HINDERNISSE.forEach((h, i) => {
-    if (i && spanne(h)[0] - spanne(L.HINDERNISSE[i - 1])[1] < L.ABSTAND - 1e-6) throw new Error(`Hindernis bei ${h.t} s liegt zu dicht am vorigen`);
+    const vor = L.HINDERNISSE[i - 1], liegen = [h, vor].some((x) => x?.was === 'hinlegen');
+    if (i && spanne(h)[0] - spanne(vor)[1] < (liegen ? LIEGE_ABSTAND : L.ABSTAND) - 1e-6) throw new Error(`Hindernis bei ${h.t} s liegt zu dicht am vorigen`);
   });
   return Object.freeze({
     ...L,
+    LIEGEN: L.HINDERNISSE.filter((h) => h.was === 'hinlegen').map(spanne),
     DUCKEN: L.HINDERNISSE.filter((h) => h.was === 'ducken').map(spanne),
     SPRUENGE: L.HINDERNISSE.filter((h) => h.was === 'springen').map((h) => h.t),
   });
@@ -21,6 +27,7 @@ function level(L) {
 
 export const LEVELS = [
   level({
+    DAUER: 60,
     ABSTAND: 3, // freie Zeit zwischen dem Ende eines Hindernisses und dem Anfang des nächsten
     REGELN: {}, // Abweichungen von RUN (js/run/state.js)
     HINDERNISSE: [
@@ -49,6 +56,7 @@ export const LEVELS = [
   }),
   // Level 2 „Der Krabbenkönig“: neu sind Stachelpendel, Bienenschwarm und der Endgegner (krabbenkoenig.js)
   level({
+    DAUER: 60,
     ABSTAND: 2.6,
     REGELN: { zeitlupeAb: 0.6, zeitlupe: 0.5, alleNoetig: true }, // ein Treffer: Pause, dann von vorn
     HINDERNISSE: [
@@ -74,5 +82,41 @@ export const LEVELS = [
     BIENEN: [[3.9, 7, 0.22]],
     PURZLER: [[9.4, 5, 17], [23.2, 4, 16], [31.6, 5, 17], [35.0, 5, 16]],
     KOENIG: { von: 41, bis: 56 },
+  }),
+  // Level 3 „Der Wolkendrache“: neu sind Geysir, Schnappblume, Hinlegen (Kriechtunnel, Donnerwalze) und der
+  // Endgegner (drache.js). Wer am Drachen scheitert, beginnt beim Speicherpunkt.
+  level({
+    DAUER: 90,
+    ABSTAND: 2.4,
+    REGELN: { zeitlupeAb: 0.6, zeitlupe: 0.5, alleNoetig: true, speicher: 58 },
+    EIGENE_WELT: true,
+    HINDERNISSE: [
+      { t: 4.5, was: 'springen', art: 'stamm' },
+      { t: 7.5, was: 'links', art: 'wand', farbe: '#ff8a1f' },
+      { t: 10.6, was: 'ducken', art: 'bienen' },
+      { t: 13.9, was: 'rechts', art: 'geysir', halt: 0.4 },
+      { t: 17.0, was: 'springen', art: 'blume' },
+      { t: 26.8, was: 'hinlegen', art: 'tunnel', bis: 0.85 },
+      { t: 31.0, was: 'springen', art: 'huerde', farbe: '#00b8c4' },
+      { t: 34.0, was: 'links', art: 'pendel', halt: 0.35 },
+      { t: 37.2, was: 'ducken', art: 'balken' },
+      { t: 41.6, was: 'hinlegen', art: 'walze' },
+      { t: 45.8, was: 'links', art: 'geysir', halt: 0.4 },
+      { t: 48.8, was: 'springen', art: 'rollkugel' },
+      { t: 51.8, was: 'rechts', art: 'pilze', halt: 0.4 },
+      { t: 54.8, was: 'springen', art: 'blume' },
+      { t: 64.0, was: 'rechts', art: 'feuerball', halt: 0.3 },
+      { t: 67.1, was: 'springen', art: 'schwanz' },
+      { t: 71.4, was: 'hinlegen', art: 'tiefflug', bis: 0.75 },
+      { t: 75.6, was: 'ducken', art: 'fluegel' },
+      { t: 78.8, was: 'links', art: 'feuerball', halt: 0.3 },
+      { t: 82.0, was: 'springen', art: 'drache', luft: 0.9 },
+    ],
+    HERDEN: [[29.0, 1]],
+    KANONEN: [48.6],
+    PILZWALD: [32.8, 45],
+    BIENEN: [[2.6, 5, 0.3], [24.0, 5, 0.4], [53.2, 5, 0.3]],
+    PURZLER: [[8.4, 5, 17], [23.4, 4, 17], [32.4, 5, 17], [38.4, 5, 17], [43.2, 4, 16], [50.2, 5, 16], [55.4, 4, 15]],
+    DRACHE: { von: 57, bis: 85 },
   }),
 ];

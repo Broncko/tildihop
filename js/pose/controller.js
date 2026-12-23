@@ -9,6 +9,7 @@ import { createFeatureExtractor } from './features.js';
 import { createGestureEngine } from '../gestures/index.js';
 import { createJumpDetector } from '../gestures/jump.js';
 import { createDuckDetector } from '../gestures/duck.js';
+import { createLieDetector } from '../gestures/lie.js';
 import { createArmsDetector } from '../gestures/arms.js';
 import { createSteerDetector } from '../gestures/steer.js';
 import { createLaneDetector } from '../gestures/lane.js';
@@ -24,6 +25,7 @@ function optionsFrom(params) {
   return {
     jump: { minLift: num('lift', GESTURES.JUMP.minLift), minVel: num('vel', GESTURES.JUMP.minVel) },
     duck: pair('duck', GESTURES.DUCK, 'enterDepth', 'exitDepth'),
+    lie: pair('lie', GESTURES.LIE, 'enterDepth', 'exitDepth'),
     arms: pair('arms', GESTURES.ARMS_OUT, 'enterSpan', 'exitSpan'),
     lane: pair('lane', GESTURES.LANE, 'enterShift', 'exitShift'),
     steer: { maxDeg: num('tiltmax', GESTURES.STEER.maxDeg), deadDeg: num('tiltdead', GESTURES.STEER.deadDeg) },
@@ -40,12 +42,13 @@ export function createController({ params = new URLSearchParams(), aspect = 3 / 
   // Neue Bewegung = Detektor hier ergänzen (siehe js/gestures/).
   const jump = createJumpDetector(opts.jump);
   const duck = createDuckDetector(opts.duck);
+  const lie = createLieDetector(opts.lie);
   const arms = createArmsDetector(opts.arms);
   const steer = createSteerDetector({ ...opts.steer, arms }); // nach arms
   const lane = createLaneDetector(opts.lane);
-  const detectors = { jump, duck, lane, arms, steer };
+  const detectors = { jump, duck, lie, lane, arms, steer };
   let frameEvents = []; // Events des aktuellen Bildes für den Bewegungstest
-  const engine = createGestureEngine([jump, duck, arms, steer, lane, createMoveDetector({ lane, duck })], (evt) => {
+  const engine = createGestureEngine([jump, duck, lie, arms, steer, lane, createMoveDetector({ lane, duck })], (evt) => {
     frameEvents.push(evt);
     onEvent && onEvent(evt);
   });
@@ -103,6 +106,7 @@ export function createController({ params = new URLSearchParams(), aspect = 3 / 
       restarted = restart;
       Object.assign(jump.cfg, GESTURES.JUMP, opts.jump);
       Object.assign(duck.cfg, GESTURES.DUCK, opts.duck);
+      Object.assign(lie.cfg, GESTURES.LIE, opts.lie);
       Object.assign(lane.cfg, GESTURES.LANE, opts.lane);
       Object.assign(arms.cfg, GESTURES.ARMS_OUT, opts.arms);
       reset();

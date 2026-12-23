@@ -97,6 +97,11 @@ button.secondary { background: #dde6ee; }
 .game-card.gesperrt strong, .game-card.gesperrt span, .game-card.gesperrt em { color: #6b7780; }
 .game-card:focus { outline: none; border-color: #ffb300; background: #fff6dc; }
 
+@media (min-width: 900px) { /* zwei Spalten: Platz für alle Level ohne Rollen */
+  .menu-box { width: min(1280px, 94vw); max-width: none; box-sizing: border-box; }
+  .menu-box .game-list { grid-template-columns: 1fr 1fr; }
+  .game-card { align-content: start; height: 100%; }
+}
 #change-camera { font-size: min(20px, 2.4vh); padding: 0.6em 1.1em; }
 
 /* ---------- Einrichtung am TV (Kamerabild + Umriss) ---------- */
@@ -120,6 +125,8 @@ button.secondary { background: #dde6ee; }
 /* Der Umriss macht die Bewegung vor (Einheit: Körperhöhe; das Bild ist gespiegelt: rechts = −x) */
 .setup-outline [data-move="jump"] { animation: sv-jump 1.3s ease-in-out infinite; }
 .setup-outline [data-move="duck"] { animation: sv-duck 1.8s ease-in-out infinite; }
+.setup-outline [data-move="lie"] { animation: sv-lie 3.4s ease-in-out infinite; transform-origin: 0 1px; }
+@keyframes sv-lie { 0%, 12%, 92%, 100% { transform: none; } 38%, 72% { transform: translate(0.5px, -0.12px) rotate(-90deg); } }
 .setup-outline [data-move="left"] { animation: sv-left 1.8s ease-in-out infinite; }
 .setup-outline [data-move="right"] { animation: sv-right 1.8s ease-in-out infinite; }
 .setup-outline [data-move="tilt"] { animation: sv-tilt 2.4s ease-in-out infinite; transform-origin: 0 0.55px; }

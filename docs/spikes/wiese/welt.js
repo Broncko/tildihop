@@ -5,13 +5,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import * as K from './strecke.js';
 import { LEVELS } from './level.js';
 
-// Bäume und Lichtungen richten sich immer nach Level 1: Die Welt ist in allen Leveln dieselbe.
-const WELT = LEVELS[0];
+// Bäume und Lichtungen richten sich in Level 1 und 2 nach Level 1: dieselbe Welt. Level 3 ist länger und
+// braucht eigene Lichtungen (EIGENE_WELT), Machart und Fluss bleiben gleich.
 
 export const uZeit = { value: 0 };
 export const SONNE = new THREE.Vector3(-0.62, 0.74, 0.34).normalize();
 export const HORIZONT = new THREE.Color('#c4e8fb');
-const S0 = -30, S1 = K.ENDE + 150, GRAS_BIS = K.ENDE + 45;
+const S0 = -30;
+let S1, GRAS_BIS, FREI; // hängen von der Länge des Levels ab, gesetzt in baueWelt()
 
 // Kachelbares Rauschen (R: weich, G: fein) für Boden und Wasser
 function rauschTextur() {
@@ -376,12 +377,13 @@ function sammler(scene, natur) {
 }
 
 // Freie Flächen für Auftritte (keine Bäume): [s von, s bis, d von, d bis]
-const FREI = [
+const freieFlaechen = (WELT) => [
   ...WELT.HERDEN.map(([t]) => [K.S(t) - 25, K.S(t) + 22, -45, 45]), // Herden und Felsen
   [K.FLUSS - 17, K.FLUSS + 17, -60, 60],
   ...WELT.KANONEN.map((t) => [K.S(t) - 13, K.S(t) + 18, -13, 13]),
   [K.S(WELT.PILZWALD[0]) - 4, K.S(WELT.PILZWALD[1]) + 4, -23, 23],
-  [K.S(WELT.TREX_T) - 9, K.S(WELT.TREX_T) + 11, 0, 40], // T-Rex
+  ...(WELT.TREX_T ? [[K.S(WELT.TREX_T) - 9, K.S(WELT.TREX_T) + 11, 0, 40]] : []),
+  ...(WELT.DRACHE ? [[K.S(WELT.DRACHE.von) - 4, K.S(WELT.DRACHE.bis) + 6, -13, 13]] : []), // Platz für die Flügel
   [K.ENDE - 14, K.ENDE + 26, -15, 15], // Ziel
 ];
 const frei = (d, s, r = 0) => FREI.some(([a, b, c, e]) => s > a - r && s < b + r && d > c - r && d < e + r);
@@ -561,8 +563,8 @@ function bauten(scene, level) {
   // Zaun aus runden, bunten Pfosten (abschnittsweise)
   const orte = [];
   const zaunFrei = (s) => K.flussAbstand(0, s) > 13 && level.HERDEN.every(([t]) => Math.abs(s - K.S(t)) > 13) && (!level.TREX_T || Math.abs(s - K.S(level.TREX_T)) > 9)
-    && !(level.KOENIG && s > K.S(level.KOENIG.von) && s < K.S(level.KOENIG.bis))
-    && level.HINDERNISSE.every((h) => !['stamm', 'balken', 'schlauch', 'pendel'].includes(h.art) || Math.abs(s - K.S(h.t)) > 1.2);
+    && [level.KOENIG, level.DRACHE].every((x) => !x || s < K.S(x.von) || s > K.S(x.bis))
+    && level.HINDERNISSE.every((h) => !['stamm', 'balken', 'schlauch', 'pendel', 'walze', 'blume', 'tunnel'].includes(h.art) || Math.abs(s - K.S(h.t)) > (h.art === 'tunnel' ? 6 : 1.2));
   for (let a = 8, i = 0; a < K.ENDE - 26; a += 20 + rnd() * 6, i++) for (let s = a, b = a + 13 + rnd() * 8; s <= b; s += 0.62) if (zaunFrei(s)) orte.push([i % 2 ? -3.15 : 3.15, s]);
   for (const seite of [-1, 1]) for (let s = K.ENDE - 24; s <= K.ENDE - 9; s += 0.62) orte.push([seite * 3.15, s]);
   const pfosten = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.21, 0.62, 6, 16), holz('#ffffff'), orte.length);
@@ -591,6 +593,9 @@ function bauten(scene, level) {
 }
 
 export function baueWelt({ scene, renderer, natur, req, level }) {
+  S1 = K.ENDE + 150;
+  GRAS_BIS = K.ENDE + 45;
+  FREI = freieFlaechen(level.EIGENE_WELT ? level : LEVELS[0]);
   const rausch = rauschTextur();
   scene.fog = new THREE.Fog(HORIZONT, 55, 520);
   const dom = himmel(scene, renderer);

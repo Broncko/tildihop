@@ -106,6 +106,7 @@ export function createFeatureExtractor(opts = {}) {
   let baseline, shoulderBase, baseX;
   let calib;
   let hipStill, shStill;
+  let deep, low, upSince, upStill; // deep: Schultern zuletzt tief; low: war am Boden und steht noch nicht wieder
 
   function reset() {
     lastT = null;
@@ -124,6 +125,8 @@ export function createFeatureExtractor(opts = {}) {
     calib = []; // Messungen der letzten Zeit bis zur Kalibrierung
     hipStill = null;
     shStill = null;
+    deep = low = false;
+    upSince = upStill = null;
   }
   reset();
 
@@ -134,7 +137,7 @@ export function createFeatureExtractor(opts = {}) {
 
   const blank = (tMs, extra) => ({
     t: tMs, valid: false, hipsOk: false, shouldersOk: false, calibrated: baseline != null,
-    calibrating: baseline == null, calibProgress: 0, lost: 0, hipLift: null, shoulderLift: null,
+    calibrating: baseline == null, calibProgress: 0, lost: 0, deepLost: false, hipLift: null, shoulderLift: null,
     hipVel: 0, hipShift: null, torso, torsoRef, wristLift: null, ankleLift: null, ...NO_ARMS, ...extra,
   });
 
@@ -152,6 +155,7 @@ export function createFeatureExtractor(opts = {}) {
     // Bei schneller Bewegung weniger glätten (weniger Verzögerung), in Ruhe das Zittern dämpfen.
     const glatt = (v) => (dt > 0 ? alphaFor(dt, cfg.smoothTauS / (1 + cfg.smoothFast * Math.abs(v))) : 1);
     const a = glatt(hipVel), ax = glatt(hipVelX);
+    if (hips && lostSince != null && tMs - lostSince > 300) hipY = hipX = null; // nach längerem Aussetzer nicht vom alten Ort herübergleiten
     const vorX = hipX;
     if (hips) hipY = hipY == null ? hips.y : hipY + a * (hips.y - hipY);
     if (hips) hipX = hipX == null ? hips.x : hipX + ax * (hips.x - hipX);
@@ -170,12 +174,15 @@ export function createFeatureExtractor(opts = {}) {
       prevHipY = null; // sonst Geschwindigkeitsspitze beim Wiederauftauchen
       if (lostSince == null) lostSince = tMs;
       const lost = tMs - lostSince;
-      if (lost > cfg.lostResetMs) reset();
+      if (shoulders && shoulderBase != null && norm) deep = (shoulderY - shoulderBase) / norm > cfg.deepShoulders;
+      if (deep) low = true;
+      if (lost > (deep ? cfg.deepLostResetMs : cfg.lostResetMs)) reset();
       const calibrated = baseline != null;
       return blank(tMs, {
         ...arms,
         shouldersOk: !!shoulders,
         lost,
+        deepLost: calibrated && deep,
         // Schultern allein reichen fürs Ducken (tiefe Hocke verdeckt oft die Hüfte).
         shoulderLift:
           calibrated && shoulders && shoulderBase != null && norm ? (shoulderBase - shoulderY) / norm : null,
@@ -215,9 +222,27 @@ export function createFeatureExtractor(opts = {}) {
     const shoulderLift = shoulders ? (shoulderBase - shoulderY) / torsoRef : null;
     // Seitliche Verschiebung (Torso-Längen), > 0 = zur RECHTEN Seite des Kindes. Das Kamerabild ist
     // nicht gespiegelt: die rechte Seite des Kindes liegt im Bild links (kleineres x).
-    const hipShift = ((baseX - hipX) * aspect) / torsoRef;
+    let hipShift = ((baseX - hipX) * aspect) / torsoRef;
+    deep = shoulderLift != null ? -shoulderLift > cfg.deepShoulders : deep && hipLift < -cfg.deepHip;
+    if (deep && hipLift < -cfg.deepHip) low = true;
+    if (low) { // liegt oder steht gerade auf: danach gilt der neue Platz als Mitte
+      const up = Math.abs(hipLift) < cfg.upBand && (shoulderLift == null || shoulderLift > -2 * cfg.upBand);
+      const still = up && Math.abs(hipVel) < cfg.baselineMaxVel && Math.abs(hipVelX) < cfg.baselineMaxVel;
+      upSince = up ? upSince ?? tMs : null;
+      upStill = still ? upStill ?? tMs : null;
+      if (up && ((still && tMs - upStill >= cfg.upStillMs) || tMs - upSince >= cfg.upMaxMs)) {
+        baseX = hipX;
+        if (still && shoulderLift != null) { // etwas näher oder weiter weg: auch die Stehhöhe
+          baseline = hipY;
+          shoulderBase = shoulderY;
+        }
+        low = false;
+        upSince = upStill = null;
+      }
+    }
+    if (low || hipLift < -cfg.deepHip) hipShift = 0;
     // Kleines Schwanken in der Mitte langsam nachführen (das Kind rückt mit der Zeit etwas)
-    if (dt > 0 && Math.abs(hipShift) < cfg.shiftBand && Math.abs(hipVel) < cfg.baselineMaxVel) {
+    if (dt > 0 && !low && hipLift > -cfg.deepHip && Math.abs(hipShift) < cfg.shiftBand && Math.abs(hipVel) < cfg.baselineMaxVel) {
       baseX += alphaFor(dt, cfg.baselineTauS) * (hipX - baseX);
     }
 
@@ -268,6 +293,7 @@ export function createFeatureExtractor(opts = {}) {
       calibrating: false,
       calibProgress: 1,
       lost: 0,
+      deepLost: false,
       hipLift,
       shoulderLift,
       hipVel,

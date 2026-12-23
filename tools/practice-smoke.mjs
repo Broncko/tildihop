@@ -25,10 +25,10 @@ const umrissPasst = () => b.evaluate(`(() => {
 })()`);
 let phone;
 async function uebe(bild) {
-  const NAMEN = ['jump', 'duck', 'left', 'right', 'arms', 'tilt'];
+  const NAMEN = ['jump', 'duck', 'left', 'right', 'arms', 'tilt', 'lie'];
   for (const [i, n] of NAMEN.entries()) {
     await b.waitFor(`document.querySelectorAll('#setup-steps li')[${i}].className === 'now' && document.getElementById('setup').dataset.status === 'task' && !document.getElementById('setup-hint').textContent.startsWith('Stell dich') && !document.getElementById('setup-hint').textContent.startsWith('Super!')`, 15000, `Aufgabe ${n}`);
-    if (bild && i < 4) { await sleep(850); await shot(`${bild}-${n}`); }
+    if (bild && (i < 4 || n === 'lie')) { if (n === 'lie') await sleep(700); await sleep(850); await shot(`${bild}-${n}`); }
     if (bild && n === 'duck') { // absichtlich falsch
       await phone.evaluate("tu('left')");
       await b.waitFor("document.getElementById('setup-hint').textContent.startsWith('Das war ein Schritt nach links')", 5000, 'falsche Bewegung wird benannt');

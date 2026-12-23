@@ -27,8 +27,8 @@ export function createRunHud(anchor) {
       el.pop.classList.add('show');
     },
     /** Hinweis in der Pause nach einem Treffer (Level, in denen alles geschafft werden muss) */
-    showNochmal({ geschafft, gesamt }) {
-      el.nochmal.innerHTML = '<strong>Gleich nochmal von vorn!</strong><span></span>';
+    showNochmal({ geschafft, gesamt, speicher = false }) {
+      el.nochmal.innerHTML = `<strong>Gleich nochmal ${speicher ? 'ab dem Drachen' : 'von vorn'}!</strong><span></span>`;
       el.nochmal.lastChild.textContent = `${geschafft} von ${gesamt} Hindernissen geschafft`;
       el.nochmal.hidden = false;
     },

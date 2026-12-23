@@ -10,9 +10,10 @@ export const STEPS = Object.freeze([
   { id: 'right', name: 'Schritt nach rechts', aufgabe: 'Mach einen großen Schritt nach rechts!', fast: 'Fast! Mach den Schritt nach rechts größer.' },
   { id: 'arms', name: 'Arme ausbreiten', aufgabe: 'Breite die Arme aus wie Flügel!', fast: 'Fast! Streck die Arme weiter zur Seite.' },
   { id: 'tilt', name: 'Kippen', aufgabe: 'Lass die Arme ausgebreitet und kippe zur Seite!', fast: 'Fast! Kippe noch etwas weiter.' },
+  { id: 'lie', name: 'Hinlegen', aufgabe: 'Leg dich flach auf den Boden, quer zur Kamera!', fast: 'Fast! Leg dich ganz flach hin.' },
 ].map(Object.freeze));
 
-const WRONG = { jump: 'ein Sprung', duck: 'Ducken', left: 'ein Schritt nach links', right: 'ein Schritt nach rechts' };
+const WRONG = { jump: 'ein Sprung', duck: 'Ducken', left: 'ein Schritt nach links', right: 'ein Schritt nach rechts', lie: 'Hinlegen' };
 
 /** Text für den TV zum Zustand aus createPractice().update(). */
 export function practiceText(p) {
@@ -33,18 +34,19 @@ export function practiceText(p) {
 function stepOf(e) {
   if (e.type === 'JUMP') return 'jump';
   if (e.type === 'DUCK') return e.active ? 'duck' : null;
+  if (e.type === 'LIE') return e.active ? 'lie' : null;
   if (e.type === 'LANE') return e.lane < 0 ? 'left' : e.lane > 0 ? 'right' : null;
   if (e.type === 'ARMS_OUT') return e.active ? 'arms' : null;
   if (e.type === 'STEER') return Math.abs(e.value) >= PRACTICE.tiltValue ? 'tilt' : null;
   return null;
 }
 
-/** detectors = { jump, duck, lane, arms, steer }; ihre cfg-Schwellen werden angepasst. */
+/** detectors = { jump, duck, lie, lane, arms, steer }; ihre cfg-Schwellen werden angepasst. */
 export function createPractice(detectors, cfg = PRACTICE) {
-  const { jump, duck, lane, arms } = detectors;
+  const { jump, duck, lie, lane, arms } = detectors;
   // je Schritt: Messwert, Schwelle lesen/setzen, Untergrenze
   const ratio = (d, enter, exit) => d.cfg[exit] / d.cfg[enter];
-  const rDuck = ratio(duck, 'enterDepth', 'exitDepth'), rLane = ratio(lane, 'enterShift', 'exitShift'), rArms = ratio(arms, 'enterSpan', 'exitSpan');
+  const rDuck = ratio(duck, 'enterDepth', 'exitDepth'), rLane = ratio(lane, 'enterShift', 'exitShift'), rArms = ratio(arms, 'enterSpan', 'exitSpan'), rLie = ratio(lie, 'enterDepth', 'exitDepth');
   const setLane = (v) => { lane.cfg.enterShift = v; lane.cfg.exitShift = v * rLane; };
   const M = {
     jump: { value: (f) => f.hipLift, get: () => jump.cfg.minLift, set: (v) => { jump.cfg.minLift = v; jump.cfg.rearmLift = Math.min(jump.cfg.rearmLift, v * 0.6); }, min: cfg.minJump },
@@ -52,13 +54,14 @@ export function createPractice(detectors, cfg = PRACTICE) {
     left: { value: (f) => (f.hipShift == null ? null : -f.hipShift), get: () => lane.cfg.enterShift, set: setLane, min: cfg.minLane },
     right: { value: (f) => f.hipShift, get: () => lane.cfg.enterShift, set: setLane, min: cfg.minLane },
     arms: { value: (f) => (f.armHeight != null && Math.abs(f.armHeight) < arms.cfg.exitHeight ? f.armSpan : 0), get: () => arms.cfg.enterSpan, set: (v) => { arms.cfg.enterSpan = v; arms.cfg.exitSpan = v * rArms; }, min: cfg.minArms },
+    lie: { value: (f) => (f.shoulderLift == null ? null : -f.shoulderLift), get: () => lie.cfg.enterDepth, set: (v) => { lie.cfg.enterDepth = v; lie.cfg.exitDepth = v * rLie; }, min: cfg.minLie },
     tilt: { value: () => 0, get: () => 1, set() {}, min: 1 },
   };
 
   let queue = STEPS.map((_, i) => i);
   const results = STEPS.map(() => null); // null | 'ok' | 'no'
   let round = 1, phase = 'ready', since = null, still = null, note = null, wrong = null;
-  let peak = 0, peakVel = 0, tries = [], adapted = false, done = false, lastT = null, activeMs = 0;
+  let peak = 0, peakVel = 0, tries = [], adapted = false, done = false, lastT = null, activeMs = 0, down = false; // down: vom Hinlegen noch nicht wieder aufgestanden
 
   const id = () => STEPS[queue[0]].id;
   const enter = (p, t) => { phase = p; since = t; still = null; };
@@ -102,8 +105,10 @@ export function createPractice(detectors, cfg = PRACTICE) {
       lastT = t;
       if (since === null) since = t;
       if (done) return state(t);
-      if (!f.calibrated || f.lost > cfg.lostMs) return state(t, { phase: 'lost' }); // Zeitlimits laufen nicht weiter
+      if (!f.calibrated || (f.lost > cfg.lostMs && !(f.deepLost && id() === 'lie'))) return state(t, { phase: 'lost' }); // Zeitlimits laufen nicht weiter
 
+      if (lie.active) down = true;
+      else if (!duck.active) down = false;
       const m = M[id()], v = m.value(f) ?? 0;
       peak = Math.max(peak, v);
       peakVel = Math.max(peakVel, f.hipVel || 0);
@@ -113,11 +118,11 @@ export function createPractice(detectors, cfg = PRACTICE) {
         return state(t);
       }
 
-      const seen = events.map(stepOf).filter(Boolean);
+      const seen = events.map(stepOf).filter((x) => x && !(down && x === 'duck')); // Aufstehen ist kein Ducken
       if (seen.includes(id())) { finish(true, t); return state(t); }
 
       if (phase === 'ready') {
-        const neutral = id() === 'tilt' || (!duck.active && lane.lane === 0 && Math.abs(f.hipLift ?? 0) < 0.12);
+        const neutral = id() === 'tilt' || (!duck.active && !lie.active && lane.lane === 0 && Math.abs(f.hipLift ?? 0) < 0.12);
         if (!neutral) still = null;
         else if (still === null) still = t;
         if ((still !== null && t - still >= cfg.stillMs) || t - since > cfg.readyMaxMs) { enter('active', t); clearPeak(); }
@@ -128,7 +133,7 @@ export function createPractice(detectors, cfg = PRACTICE) {
       // Andere Bewegung erkannt: erst nach kurzer Zeit melden (Schwungholen vor dem Sprung ist auch Ducken)
       const other = seen.find((x) => WRONG[x]);
       if (other && !wrong) wrong = { id: other, t };
-      if (wrong && wrong.id === 'duck' && id() === 'jump' && duck.active) wrong.t = t; // Schwungholen: erst nach dem Aufstehen urteilen
+      if (wrong && wrong.id === 'duck' && (id() === 'jump' || id() === 'lie') && duck.active) wrong.t = t; // Schwungholen bzw. unterwegs zum Boden: erst nach dem Aufstehen urteilen
       if (wrong && t - wrong.t > cfg.wrongMs) { note = wrong.id; wrong = null; clearPeak(); }
 
       // Versuch: Ausschlag deutlich, aber nicht erkannt, und wieder zurück

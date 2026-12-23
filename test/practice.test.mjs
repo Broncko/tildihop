@@ -5,6 +5,7 @@ import { createFeatureExtractor } from '../js/pose/features.js';
 import { createGestureEngine } from '../js/gestures/index.js';
 import { createJumpDetector } from '../js/gestures/jump.js';
 import { createDuckDetector } from '../js/gestures/duck.js';
+import { createLieDetector } from '../js/gestures/lie.js';
 import { createArmsDetector } from '../js/gestures/arms.js';
 import { createSteerDetector } from '../js/gestures/steer.js';
 import { createLaneDetector } from '../js/gestures/lane.js';
@@ -20,22 +21,23 @@ const MOVES = {
   right: (u, gr) => ({ shift: gr * 0.9 * glatt(u / 0.35) * (1 - glatt((u - 1) / 0.35)) }),
   arms: (u) => (u > 0 ? { armUp: 0 } : {}),
   tilt: (u) => ({ armUp: 0, tilt: 25 * glatt(u / 0.4) }),
+  lie: (u, gr) => { const k = glatt(u / 1.2) * (1 - glatt((u - 2.4) / 1.2)); return { hipUp: -1.35 * gr * k, shoulderUp: -2.4 * gr * k, lie: k, shift: 0.8 * glatt(u / 1.2) }; },
 };
 
 // Person, die auf jede Aufgabe nach 0,6 s reagiert. plan(step, versuch) → { move, size } | null (nichts tun)
 function person(plan, { fps = 25, sek = 200, jitter = 0.03 } = {}) {
-  const jump = createJumpDetector(), duck = createDuckDetector(), arms = createArmsDetector(), lane = createLaneDetector();
+  const jump = createJumpDetector(), duck = createDuckDetector(), lie = createLieDetector(), arms = createArmsDetector(), lane = createLaneDetector();
   const steer = createSteerDetector({ arms });
-  const det = { jump, duck, lane, arms, steer }, practice = createPractice(det);
+  const det = { jump, duck, lie, lane, arms, steer }, practice = createPractice(det);
   let events = [], seed = 3, t = 0, p = null, move = null, versuch = {}, notes = new Set(), texte = new Set(), armsUp = false;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * jitter;
-  const engine = createGestureEngine([jump, duck, arms, steer, lane], (e) => events.push(e));
+  const engine = createGestureEngine([jump, duck, lie, arms, steer, lane], (e) => events.push(e));
   const fx = createFeatureExtractor({ aspect: 3 / 4 });
   for (; t < sek * 1000; t += 1000 / fps) {
     const id = p && STEPS[p.step].id;
     if (p && p.phase === 'active' && !move) {
       const k = (versuch[id] = (versuch[id] ?? 0) + 1), m = plan(id, k);
-      move = { m, t: t + 600, bis: t + 600 + (id === 'tilt' || id === 'arms' ? 3000 : 2600) };
+      move = { m, t: t + 600, bis: t + 600 + (id === 'tilt' || id === 'arms' ? 3000 : id === 'lie' ? 5200 : 2600) };
     }
     if (move && t > move.bis) move = null;
     if (p && p.phase !== 'active' && id !== 'tilt' && id !== 'arms' && move && p.phase === 'ready') move = null;
@@ -43,7 +45,10 @@ function person(plan, { fps = 25, sek = 200, jitter = 0.03 } = {}) {
     if (move && move.m && t >= move.t) Object.assign(o, MOVES[move.m.move]((t - move.t) / 1000, move.m.size ?? 1));
     armsUp = armsUp || o.armUp === 0;
     if (id === 'tilt' && armsUp) o.armUp = 0;
-    o.hipUp = (o.hipUp || 0) + rnd();
+    if (o.shoulderUp == null) o.shoulderUp = o.hipUp || 0;
+    const z = rnd();
+    o.shoulderUp += z;
+    o.hipUp = (o.hipUp || 0) + z;
     o.shift = (o.shift || 0) + rnd();
     events = [];
     const f = fx.update(pose(o), t);
@@ -57,11 +62,11 @@ function person(plan, { fps = 25, sek = 200, jitter = 0.03 } = {}) {
   return { p, det, notes, texte, t, versuch, practice };
 }
 
-test('Alle Bewegungen richtig gemacht: alles erkannt, in unter 40 s', () => {
+test('Alle Bewegungen richtig gemacht: alles erkannt, in unter 45 s', () => {
   for (const fps of [15, 30]) {
     const r = person((id) => ({ move: id }), { fps });
     assert.deepEqual(r.p.results, STEPS.map(() => 'ok'), `${fps} fps`);
-    assert.ok(r.p.ready && r.t < 40000, `${r.t} ms`);
+    assert.ok(r.p.ready && r.t < 45000, `${r.t} ms`);
     assert.ok(r.texte.has('Erkannt! Super!') && r.texte.has('Alles erkannt. Super gemacht!'));
   }
 });
@@ -82,10 +87,10 @@ test('Große Bewegungen machen die Erkennung nie strenger', () => {
 });
 
 test('Falsche Bewegung wird benannt, danach zählt die richtige', () => {
-  const falsch = { jump: 'duck', duck: 'left', left: 'right', right: 'left' };
+  const falsch = { jump: 'duck', duck: 'left', left: 'right', right: 'left', lie: 'duck' };
   const r = person((id, k) => ({ move: k === 1 && falsch[id] ? falsch[id] : id }));
   assert.deepEqual(r.p.results, STEPS.map(() => 'ok'));
-  for (const t of ['Das war Ducken. Spring einmal hoch!', 'Das war ein Schritt nach rechts. Mach einen großen Schritt nach links!']) assert.ok(r.texte.has(t), t);
+  for (const t of ['Das war Ducken. Spring einmal hoch!', 'Das war ein Schritt nach rechts. Mach einen großen Schritt nach links!', 'Das war Ducken. Leg dich flach auf den Boden, quer zur Kamera!']) assert.ok(r.texte.has(t), t);
 });
 
 test('Nichts getan: „Nichts erkannt“, nach Zeitlimit rot, zweite Runde, dann trotzdem fertig', () => {

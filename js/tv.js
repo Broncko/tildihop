@@ -231,6 +231,7 @@ function disconnectPhone() {
 // Gehaltene Zustände der Kamera-Steuerung zurücksetzen
 function releaseMoves() {
   dispatch({ type: 'DUCK', active: false }, 'remote');
+  dispatch({ type: 'LIE', active: false }, 'remote');
   dispatch({ type: 'ARMS_OUT', active: false }, 'remote');
   dispatch({ type: 'STEER', value: 0 }, 'remote');
   dispatch({ type: 'LANE', lane: 0 }, 'remote');
